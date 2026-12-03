@@ -111,7 +111,7 @@ reasoning text without Anthropic-only signatures.
 
 **Downstream profile.**
 
-- **Local/OpenAI-shaped downstream (external omission or `--backend openai`)** — forge translates Claude Code's Anthropic requests to OpenAI and converts the reply back to Anthropic SSE. Anthropic-only fields with no OpenAI analog (`cache_control`, `thinking`, `document` blocks) are dropped at that boundary; see [ADR-015](decisions/015-cache-control-preservation-path1.md).
+- **Local/OpenAI-shaped downstream (external omission or `--backend openai`)** — forge translates Claude Code's Anthropic requests to OpenAI and converts the reply back to Anthropic SSE. Supported text and reasoning are represented canonically; Anthropic-only block metadata such as `cache_control` and thinking signatures has no OpenAI wire equivalent. Unsupported content, including image and document blocks, is rejected with HTTP 400 before dispatch, not dropped; see [ADR-015](decisions/015-cache-control-preservation-path1.md).
 - **Anthropic-shaped downstream (`--backend anthropic`, external mode)** — forge forwards to an Anthropic Messages endpoint (for example LiteLLM or the Anthropic API), preserving applicable unknown fields and `litellm_session_id`. This path uses HTTP directly, with no Anthropic SDK dependency. Native inbound requests retain their `anthropic-version` through retries; missing versions and cross-protocol requests default to `2023-06-01`. The `2023-06-01` and `2026-10-21` contracts share the same body/response machinery; Forge does not silently rewrite invalid fields to fit a different API version.
 
 #### Proxy design boundaries

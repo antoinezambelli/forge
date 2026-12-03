@@ -12,7 +12,7 @@ from forge.clients.openai_compat import OpenAICompatClient
 from forge.context.manager import ContextManager
 from forge.context.strategies import NoCompact
 from forge.errors import BackendError
-from forge.proxy.handler import handle_chat_completions
+from tests.canonical import handle_chat_completions
 
 
 def _reply(content=None):

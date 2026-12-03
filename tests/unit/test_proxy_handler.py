@@ -20,10 +20,10 @@ from forge.errors import BackendDiscoveryError, BackendError, MissingModelError
 from forge.proxy.handler import (
     LazyDiscovery,
     RequestFacts,
-    handle_chat_completions,
     observe_request_context,
     _extract_tool_definitions,
 )
+from tests.canonical import handle_chat_completions
 
 pytestmark = pytest.mark.usefixtures("mock_httpx_client_constructor")
 

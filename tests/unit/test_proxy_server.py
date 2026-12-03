@@ -1547,6 +1547,25 @@ async def _raw_response(port, method, path):
 
 class TestBackendErrorStatusMapping:
     @pytest.mark.asyncio
+    @pytest.mark.parametrize("stream", [False, True])
+    async def test_backend_value_error_is_not_a_caller_error(self, stream):
+        srv, port = await _error_server(ValueError("backend decode failed"))
+        try:
+            status, body = await _raw_request(
+                port, [], {"messages": [], "stream": stream}, path="/v1/messages"
+            )
+            assert status == (200 if stream else 502)
+            if stream:
+                assert "event: error\n" in body
+                event = json.loads(next(line[6:] for line in body.splitlines()
+                                        if line.startswith("data: ")))
+                assert event == {"type": "error", "error": {
+                    "type": "api_error", "message": "backend decode failed"
+                }}
+        finally:
+            await srv.stop()
+
+    @pytest.mark.asyncio
     @pytest.mark.parametrize(
         ("backend_status", "expected_status"), [(401, 401), (403, 401), (500, 502)]
     )
@@ -1583,6 +1602,60 @@ class TestStreamingErrorStatus:
     """Pre-dispatch errors on a streaming request return a real HTTP status,
     not a 200 + SSE error event (the SSE header is flushed only after the
     credential + first-request discovery checks pass)."""
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(("path", "stream", "serialize", "invalid"), [
+        ("/v1/chat/completions", False, False, {"messages": None}),
+        ("/v1/messages", True, True, {"messages": {}}),
+        ("/v1/chat/completions", True, False, {"messages": [
+            {"role": "user", "content": [{"type": "image"}]}]}),
+        ("/v1/messages", False, True, {"messages": [
+            {"role": "user", "content": [{"type": "document"}]}]}),
+        ("/v1/chat/completions", False, True, {"tools": [{"type": "retrieval"}]}),
+        ("/v1/messages", True, False, {"tools": [{"name": "broken"}]}),
+        ("/v1/chat/completions", True, True, {"tools": [
+            {"type": "function", "function": {"name": "same"}},
+            {"type": "function", "function": {"name": "same"}}]}),
+    ])
+    async def test_ingress_errors_precede_dispatch_and_sse(
+        self, server_factory, path, stream, serialize, invalid
+    ):
+        srv, port = await server_factory(text_reply("unused"), serialize=serialize)
+        srv._lazy_discovery = LazyDiscovery()
+        srv._fetch_private_catalog = AsyncMock()
+        status, body = await _raw_request(port, [], {
+            "messages": [{"role": "user", "content": "hi"}],
+            "stream": stream, **invalid,
+        }, path=path)
+        assert status == 400
+        assert "error" in json.loads(body)
+        assert "event:" not in body and "data:" not in body
+        srv._client.send.assert_not_awaited()
+        srv._fetch_private_catalog.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("tools", [None, []])
+    async def test_null_or_empty_tools_are_accepted(self, server_factory, tools):
+        _, port = await server_factory(text_reply("ok"), serialize=True)
+        status, body = await _raw_request(port, [], {
+            "messages": [{"role": "user", "content": "hi"}],
+            "tools": tools,
+        })
+        assert status == 200
+        assert json.loads(body)["choices"][0]["message"]["content"] == "ok"
+
+    @pytest.mark.asyncio
+    async def test_pure_model_then_auth_checks_precede_ingress(self, server_factory):
+        srv, port = await server_factory(text_reply("unused"))
+        srv._client_adapter = ClientAdapter.ANTHROPIC
+        srv._client.model = None
+        headers = ["Authorization: Bearer ONE", "X-Api-Key: TWO"]
+        request = {"messages": None, "stream": True}
+        status, body = await _raw_request(port, headers, request)
+        assert status == 400 and "No model" in body
+        status, body = await _raw_request(port, headers, {**request, "model": "route"})
+        assert status == 400 and "credential" in body
+        srv._client.send.assert_not_awaited()
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize(

@@ -27,7 +27,7 @@ from forge.core.reasoning import (
     validate_reasoning_replay,
 )
 from forge.core.workflow import ToolDefinition
-from forge.core.messages import RichMessage, ToolCallPart, TextPart
+from forge.core.messages import ConversationState, RichMessage, ToolCallPart, TextPart
 from forge.errors import (
     BackendDiscoveryError,
     BackendError,
@@ -256,11 +256,56 @@ def _extract_tool_names(tool_definitions: list[ToolDefinition]) -> list[str]:
     return [s.name for s in tool_definitions]
 
 
+class _RequestInputError(ValueError):
+    """Invalid caller messages or tool definitions, before backend dispatch."""
+
+
+@dataclass
+class _PreparedRequest:
+    state: ConversationState
+    tools: list[ToolDefinition]
+    extra_headers: dict[str, str] | None
+
+
+def _prepare_request(
+    body: dict[str, Any],
+    client: LLMClient,
+    client_adapter: ClientAdapter,
+    *,
+    protocol: str = "openai",
+    headers: dict[str, str] | None = None,
+    backend_protocol: str = "openai",
+    backend_api_key_present: bool = False,
+) -> _PreparedRequest:
+    """Apply pure model/auth checks, then decode one request's model input."""
+    validate_request_model(body, client, client_adapter)
+    extra_headers = resolve_inbound_credential(
+        headers,
+        source_protocol=protocol,
+        target_protocol=backend_protocol,
+        backend_api_key_present=backend_api_key_present,
+    )
+    messages = body.get("messages", [])
+    if not isinstance(messages, list) or any(not isinstance(m, dict) for m in messages):
+        raise _RequestInputError("messages must be a list of objects")
+    try:
+        if protocol == "anthropic":
+            state = anthropic_to_messages(messages, body.get("system"))
+            tools = anthropic_tools_to_definitions(body.get("tools"))
+        else:
+            state = openai_to_messages(messages)
+            tools = _extract_tool_definitions(body.get("tools"))
+    except (ValueError, TypeError, AttributeError) as exc:
+        raise _RequestInputError(str(exc)) from exc
+    return _PreparedRequest(state, tools, extra_headers)
+
+
 async def handle_chat_completions(
     body: dict[str, Any],
     client: LLMClient,
     context_manager: ContextManager,
     client_adapter: ClientAdapter,
+    prepared: _PreparedRequest,
     max_retries: int = 3,
     max_tool_errors: int = 2,
     rescue_enabled: bool = True,
@@ -269,14 +314,13 @@ async def handle_chat_completions(
     reasoning_replay: ReasoningReplay = DEFAULT_REASONING_REPLAY,
     headers: dict[str, str] | None = None,
     backend_protocol: str = "openai",
-    backend_api_key_present: bool = False,
     lazy_discovery: LazyDiscovery | None = None,
     request_facts: RequestFacts | None = None,
     catalog_fetcher: CatalogFetcher | None = None,
 ) -> dict[str, Any] | list[dict[str, Any]]:
     """Handle an inbound completions request.
 
-    Converts inbound messages to forge Messages, runs inference with
+    Consumes prepared canonical model input, runs inference with
     guardrails, and converts the result back to the inbound protocol's
     shape.
 
@@ -307,9 +351,7 @@ async def handle_chat_completions(
             ``openai`` or ``anthropic``.
         client_adapter: Normalized private adapter policy supplied by the
             selected backend profile.
-        backend_api_key_present: Whether a static ``--backend-api-key`` is
-            configured. When True, an inbound auth header is a second credential
-            and the request is refused.
+        prepared: Request-local model input and credentials from _prepare_request.
 
     Returns:
         If stream=false: a single response dict (protocol-shaped).
@@ -319,19 +361,7 @@ async def handle_chat_completions(
     request_facts = request_facts or RequestFacts()
     observe_request_context(body, headers or {}, request_facts)
     is_stream = body.get("stream", False)
-    validate_request_model(body, client, client_adapter)
-
-    # Resolve the one credential identity forge forwards to the backend. An
-    # equivalent Authorization + X-Api-Key pair is one identity; preserve both
-    # on the same protocol or render one canonical target header across
-    # protocols. A static --backend-api-key, if configured, is already baked
-    # into the client. Distinct or static-plus-inbound identities raise.
-    extra_headers = resolve_inbound_credential(
-        headers,
-        source_protocol=protocol,
-        target_protocol=backend_protocol,
-        backend_api_key_present=backend_api_key_present,
-    )
+    extra_headers = prepared.extra_headers
     if extra_headers:
         # Redacted: the header NAME (which slot carried the credential) with the
         # value masked wholesale. Never log a raw secret, not even a prefix.
@@ -372,17 +402,14 @@ async def handle_chat_completions(
     # Proxy publication is handled separately.
     context_manager.invalidate_usage()
 
+    state, tool_definitions = prepared.state, prepared.tools
     if protocol == "anthropic":
-        state = anthropic_to_messages(body.get("messages", []), body.get("system"))
-        tool_definitions = anthropic_tools_to_definitions(body.get("tools"))
         # Native extras enter metadata directly, before backend selection.
         sampling = None
         extras = {
             k: v for k, v in body.items() if k not in _FORGE_OWNED and k != "model"
         }
     else:
-        state = openai_to_messages(body.get("messages", []))
-        tool_definitions = _extract_tool_definitions(body.get("tools"))
         sampling = _extract_sampling(body)
         extras = _extract_passthrough(body) or {}
         extras.pop("model", None)

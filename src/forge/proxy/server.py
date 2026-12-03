@@ -39,11 +39,13 @@ from forge.proxy.auth import (
 from forge.proxy.handler import (
     LazyDiscovery,
     RequestFacts,
+    _PreparedRequest,
+    _RequestInputError,
+    _prepare_request,
     handle_chat_completions,
     observe_request_context,
     resolve_effective_model,
     run_lazy_discovery,
-    validate_request_model,
 )
 
 logger = logging.getLogger("forge.proxy")
@@ -147,6 +149,7 @@ class _QueueItem:
     """A request waiting to be processed by the inference worker."""
 
     body: dict[str, Any]
+    prepared: _PreparedRequest
     protocol: str = "openai"
     # Per-request inbound headers (lowercased). Carries the inbound credential
     # the handler relocates to the backend. Per-item, never shared.
@@ -307,7 +310,7 @@ class HTTPServer:
                     logger.info("   Skipping cancelled request")
                     continue
                 result = await self._run_handler(
-                    item.body, item.protocol, item.headers, item.facts,
+                    item.body, item.prepared, item.protocol, item.headers, item.facts,
                 )
                 if not item.future.done():
                     item.future.set_result(result)
@@ -685,22 +688,27 @@ class HTTPServer:
         is_stream = body.get("stream", False)
         request_facts = RequestFacts()
         observe_request_context(body, headers, request_facts)
+        try:
+            prepared = _prepare_request(
+                body, self._client, self._client_adapter,
+                protocol=protocol, headers=headers,
+                backend_protocol=self._backend_protocol,
+                backend_api_key_present=self._backend_api_key_present,
+            )
+        except Exception as exc:
+            await self._send_exception(writer, exc, protocol, as_stream=False)
+            return
         msg_count = len(body.get("messages", []))
-        tool_count = len(body.get("tools", []))
+        tool_count = len(prepared.tools)
         logger.info(
             "   proto=%s stream=%s messages=%d tools=%d model=%s",
             protocol, is_stream, msg_count, tool_count, body.get("model", "?"),
         )
 
         # Streaming responses flush a 200 + SSE header before the handler runs
-        # (so a queued client knows the connection is alive). Run the checks that
-        # must be able to fail with a real HTTP status — model and credential
-        # resolution plus the first-request discovery probe — BEFORE that flush,
-        # so a bad request returns 400/401 rather than 200 + an SSE error event.
-        # On success discovery latches; both resolvers are pure and repeat
-        # harmlessly in the handler.
-        # Non-streaming needs no pre-check — it never flushes early, so its
-        # errors already carry a real status.
+        # (so a queued client knows the connection is alive). Run the first
+        # discovery probe BEFORE that flush. Pure validation/preparation above
+        # is shared with buffered requests, whose discovery stays in the worker.
         if is_stream:
             predispatch = await self._predispatch(body, protocol, headers)
             request_facts = predispatch.facts
@@ -713,7 +721,8 @@ class HTTPServer:
         if self._serialize:
             # Queue the request and wait for the worker to process it
             item = _QueueItem(
-                body=body, protocol=protocol, headers=headers, facts=request_facts,
+                body=body, prepared=prepared, protocol=protocol,
+                headers=headers, facts=request_facts,
             )
             queue_depth = self._queue.qsize()
             if queue_depth > 0:
@@ -732,7 +741,7 @@ class HTTPServer:
             if is_stream:
                 await self._send_sse_header(writer)
             result = await self._run_handler(
-                body, protocol, headers, request_facts,
+                body, prepared, protocol, headers, request_facts,
             )
 
         if result is None:
@@ -763,26 +772,14 @@ class HTTPServer:
     ) -> _PredispatchResult:
         """Pre-flush validation for a streaming request.
 
-        Validates request-local model requirements and the inbound credential,
-        then runs first-request backend discovery. The effective wire model is
-        selected only after discovery. These checks must be able to fail with a
-        real HTTP status, so this returns the Exception to surface, or None to
+        Pure model/auth and ingress checks have already passed. Run first-request
+        backend discovery and then select the effective wire model. Failures need
+        a real HTTP status, so this returns the Exception to surface, or None to
         proceed. The handler reuses the populated request-local facts.
         """
         facts = RequestFacts()
         observe_request_context(body, headers, facts)
         try:
-            validate_request_model(
-                body,
-                self._client,
-                self._client_adapter,
-            )
-            resolve_inbound_credential(
-                headers,
-                source_protocol=protocol,
-                target_protocol=self._backend_protocol,
-                backend_api_key_present=self._backend_api_key_present,
-            )
             await run_lazy_discovery(
                 self._client,
                 self._lazy_discovery,
@@ -822,7 +819,7 @@ class HTTPServer:
         # Missing models and credential conflicts are client errors (400); no
         # credential for an auth-required backend is 401, not a backend fault.
         # These messages carry no secret values.
-        if isinstance(exc, (MissingModelError, MultipleCredentialsError)):
+        if isinstance(exc, (MissingModelError, MultipleCredentialsError, _RequestInputError)):
             status = 400
         elif isinstance(exc, MissingCredentialError):
             status = 401
@@ -838,7 +835,11 @@ class HTTPServer:
         else:
             status = 502
         if as_stream:
-            await self._send_sse_body(writer, [{"error": error_msg}], protocol=protocol)
+            event = (
+                {"type": "error", "error": {"type": "api_error", "message": error_msg}}
+                if protocol == "anthropic" else {"error": error_msg}
+            )
+            await self._send_sse_body(writer, [event], protocol=protocol)
         else:
             await self._send_error(writer, status, error_msg)
 
@@ -867,6 +868,7 @@ class HTTPServer:
     async def _run_handler(
         self,
         body: dict[str, Any],
+        prepared: _PreparedRequest,
         protocol: str = "openai",
         headers: dict[str, str] | None = None,
         request_facts: RequestFacts | None = None,
@@ -875,6 +877,7 @@ class HTTPServer:
         try:
             return await handle_chat_completions(
                 body=body,
+                prepared=prepared,
                 client=self._client,
                 context_manager=self._context_manager,
                 max_retries=self._max_retries,
@@ -886,7 +889,6 @@ class HTTPServer:
                 headers=headers,
                 backend_protocol=self._backend_protocol,
                 client_adapter=self._client_adapter,
-                backend_api_key_present=self._backend_api_key_present,
                 lazy_discovery=self._lazy_discovery,
                 request_facts=request_facts or RequestFacts(),
                 catalog_fetcher=partial(

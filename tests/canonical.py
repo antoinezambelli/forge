@@ -20,6 +20,19 @@ def assistant(*parts):
     return RichMessage(MessageRole.ASSISTANT, list(parts))
 
 
+async def handle_chat_completions(body, client, context_manager, **kwargs):
+    from forge.proxy.handler import _prepare_request, handle_chat_completions as handle
+
+    prepared = _prepare_request(
+        body, client, kwargs["client_adapter"],
+        protocol=kwargs.get("protocol", "openai"),
+        headers=kwargs.get("headers"),
+        backend_protocol=kwargs.get("backend_protocol", "openai"),
+        backend_api_key_present=kwargs.pop("backend_api_key_present", False),
+    )
+    return await handle(body, client, context_manager, prepared=prepared, **kwargs)
+
+
 def calls(reply):
     return [p for p in reply.parts if isinstance(p, ToolCallPart)]
 

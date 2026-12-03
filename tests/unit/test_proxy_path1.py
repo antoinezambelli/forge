@@ -11,7 +11,7 @@ from forge._backend_profiles import ClientAdapter
 from forge.clients.anthropic import AnthropicClient
 from forge.context.manager import ContextManager
 from forge.context.strategies import NoCompact
-from forge.proxy.handler import handle_chat_completions
+from tests.canonical import handle_chat_completions
 from forge.proxy.proxy import ProxyServer
 
 

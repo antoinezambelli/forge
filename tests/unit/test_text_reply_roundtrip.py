@@ -11,7 +11,7 @@ from forge.context.manager import ContextManager
 from forge.context.strategies import NoCompact
 from forge.core.runner import WorkflowRunner
 from forge.core.workflow import ToolDefinition, Workflow
-from forge.proxy.handler import handle_chat_completions
+from tests.canonical import handle_chat_completions
 from tests.http_mocks import build_with_mock_http
 
 

@@ -23,7 +23,7 @@ from forge.proxy.auth import (
     resolve_inbound_credential,
     _resolve_metadata_credential,
 )
-from forge.proxy.handler import handle_chat_completions
+from tests.canonical import handle_chat_completions
 
 
 class TestExtractInboundCredentials:
