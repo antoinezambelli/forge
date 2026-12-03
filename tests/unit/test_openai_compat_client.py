@@ -427,7 +427,8 @@ class TestSend:
         assert reasoning(result) == "plan"
 
     @pytest.mark.asyncio
-    async def test_non_string_reasoning_field_raises(self) -> None:
+    @pytest.mark.parametrize("value", [False, 0, [], {}, [{"type": "text", "text": "block"}]])
+    async def test_non_string_reasoning_field_raises(self, value) -> None:
         client = _make_client()
         client._http.post.return_value = _mock_response(
             {
@@ -435,7 +436,7 @@ class TestSend:
                     {
                         "message": {
                             "role": "assistant",
-                            "reasoning": [{"type": "text", "text": "block"}],
+                            "reasoning": value,
                             "tool_calls": [
                                 {"function": {"name": "get_pricing", "arguments": '{"part": "X"}'}}
                             ],
@@ -923,12 +924,13 @@ class TestSendStream:
         assert len([p for p in finals[0].response.parts if isinstance(p, ReasoningPart)]) <= 1
 
     @pytest.mark.asyncio
-    async def test_stream_non_string_reasoning_raises(self) -> None:
+    @pytest.mark.parametrize("value", [False, 0, [], {}, [{"type": "text", "text": "block"}]])
+    async def test_stream_non_string_reasoning_raises(self, value) -> None:
         client = _make_client()
         lines = [
             "data: "
             + json.dumps(
-                {"choices": [{"delta": {"reasoning": [{"type": "text", "text": "block"}]}}]}
+                {"choices": [{"delta": {"reasoning": value}}]}
             ),
             "data: [DONE]",
         ]

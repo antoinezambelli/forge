@@ -1,7 +1,12 @@
 """Semantic reply parsers, shared by buffered and streamed backend replies."""
 
+import json
+
+from forge.clients.base import ChunkType, StreamChunk
 from forge.core.codecs import openai_message, anthropic_message
 from forge.core.messages import RichMessage, TextPart, ReasoningPart, MessageRole
+from forge.core.reasoning import REASONING_MESSAGE_FIELDS
+from forge.errors import BackendError
 from forge.prompts.think_tags import extract_think_tags
 
 
@@ -12,11 +17,8 @@ def openai_reply(
     value["role"] = "assistant"
     if ollama and "thinking" in value:
         value["reasoning_content"] = value.pop("thinking")
-    from forge.core.reasoning import REASONING_MESSAGE_FIELDS
-    from forge.errors import BackendError
-
     for key in REASONING_MESSAGE_FIELDS:
-        if value.get(key) and not isinstance(value[key], str):
+        if value.get(key) is not None and not isinstance(value[key], str):
             raise BackendError(500, f"reasoning field {key!r} is not a string")
     value = {
         k: v
@@ -57,10 +59,6 @@ async def openai_stream(
     response, record_usage, *, capture_reasoning=True, emit_tool_deltas=True
 ):
     """Accumulate supported deltas and parse FINAL with the buffered codec."""
-    import json
-    from forge.clients.base import ChunkType, StreamChunk
-    from forge.core.reasoning import REASONING_MESSAGE_FIELDS
-
     content = ""
     reasoning = {}
     calls = {}
@@ -80,10 +78,8 @@ async def openai_stream(
             content += delta["content"]
             yield StreamChunk(ChunkType.TEXT_DELTA, content=delta["content"])
         for key in REASONING_MESSAGE_FIELDS:
-            if delta.get(key):
+            if delta.get(key) is not None:
                 if not isinstance(delta[key], str):
-                    from forge.errors import BackendError
-
                     raise BackendError(
                         500, f"streamed reasoning field {key!r} is not a string"
                     )
@@ -95,19 +91,16 @@ async def openai_stream(
             fn = call.get("function", {})
             slot["function"]["name"] += fn.get("name") or ""
             if fn.get("arguments") is not None:
-                slot["function"]["arguments"] += (
+                argument_delta = (
                     fn["arguments"]
                     if isinstance(fn["arguments"], str)
                     else json.dumps(fn["arguments"])
                 )
+                slot["function"]["arguments"] += argument_delta
                 if emit_tool_deltas:
                     yield StreamChunk(
                         ChunkType.TOOL_CALL_DELTA,
-                        content=(
-                            fn["arguments"]
-                            if isinstance(fn["arguments"], str)
-                            else json.dumps(fn["arguments"])
-                        ),
+                        content=argument_delta,
                     )
     message = {"content": content, **reasoning}
     if calls:

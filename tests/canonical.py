@@ -12,7 +12,12 @@ from forge.core.messages import (
 )
 
 
-def call(name="search", arguments={}):
+_UNSET_ARGUMENTS = object()
+
+
+def call(name="search", arguments=_UNSET_ARGUMENTS):
+    if arguments is _UNSET_ARGUMENTS:
+        arguments = {}
     return ToolCallPart(name, arguments_from_value(arguments))
 
 

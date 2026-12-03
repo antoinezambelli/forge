@@ -278,7 +278,10 @@ class OllamaClient:
                 data = json.loads(line)
                 msg = data.get("message", {})
                 content += msg.get("content") or ""
-                thinking += msg.get("thinking") or ""
+                if msg.get("thinking") is not None:
+                    if not isinstance(msg["thinking"], str):
+                        raise BackendError(500, "streamed thinking field is not a string")
+                    thinking += msg["thinking"]
                 if msg.get("tool_calls"):
                     calls = msg["tool_calls"]
                 if data.get("done"):

@@ -562,6 +562,17 @@ class TestOllamaSendStream:
         assert argument_value(reply_calls(chunks[0].response)[0]) == {"part": "X"}
 
     @pytest.mark.asyncio
+    async def test_streaming_rejects_falsy_non_string_thinking(self) -> None:
+        client = _make_client()
+        client._http.stream.return_value = _MockStreamResponse([
+            json.dumps({"message": {"thinking": False}, "done": False}),
+            json.dumps({"message": {"content": "ok"}, "done": True}),
+        ])
+        with pytest.raises(BackendError, match="not a string"):
+            async for _ in send_stream(client, [{"role": "user", "content": "test"}]):
+                pass
+
+    @pytest.mark.asyncio
     async def test_streaming_captures_reasoning_from_deltas(self) -> None:
         """Reasoning streamed as TEXT_DELTAs before tool_call is captured."""
         client = _make_client(think=True)
