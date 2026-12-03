@@ -94,15 +94,15 @@ REASON_SCHEMA = {
 
 _relevance_detection_tools: dict[str, ToolDefinition] = {
     "get_forecast": ToolDefinition(name="get_forecast", description="Get weather forecast for a city.",
-                      input_schema=CITY_SCHEMA),
+                                   input_schema=CITY_SCHEMA),
     "book_flight": ToolDefinition(name="book_flight", description="Book a flight between two cities.",
-                      input_schema=FLIGHT_SCHEMA),
+                                  input_schema=FLIGHT_SCHEMA),
     "check_hotel": ToolDefinition(name="check_hotel", description="Check hotel availability in a city.",
-                      input_schema=HOTEL_SCHEMA),
+                                  input_schema=HOTEL_SCHEMA),
     "convert_currency": ToolDefinition(name="convert_currency", description="Convert an amount between currencies.",
-                      input_schema=CURRENCY_SCHEMA),
+                                       input_schema=CURRENCY_SCHEMA),
     "decline": ToolDefinition(name="decline", description="Call this when none of the available tools are relevant to the user's request.",
-                      input_schema=REASON_SCHEMA),
+                              input_schema=REASON_SCHEMA),
 }
 _relevance_detection_tools_handlers = {
     "get_forecast": lambda **kwargs: f"Forecast for {kwargs.get('city', '???')}: 22°C, partly cloudy.",

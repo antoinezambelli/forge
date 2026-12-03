@@ -1,14 +1,15 @@
+"""Tests for proxy request handler."""
+
 from forge.clients.replies import text_reply
 from tests.canonical import assistant, call
 from tests.conftest import MockClient
 from unittest.mock import MagicMock
 
-"""Tests for proxy request handler."""
 from dataclasses import replace
 import json
 from copy import deepcopy
 import pytest
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock
 from forge._backend_profiles import ClientAdapter, ModelCatalog, ModelCatalogEntry
 from forge.clients.llamafile import LlamafileClient
 from forge.clients.ollama import OllamaClient

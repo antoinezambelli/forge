@@ -1,11 +1,12 @@
+"""Anthropic conversion and HTTP client behavior, without external API calls."""
+
 from tests.canonical import render, render_native, call
 from forge.core.codecs import openai_state, render_anthropic
 from forge.clients.replies import anthropic_reply
-from forge.core.messages import RichMessage, ReasoningPart
+from forge.core.messages import RichMessage
 from forge.core.codecs import argument_value
 from tests.canonical import send, send_stream, calls as reply_calls, visible, reasoning
 
-"""Anthropic conversion and HTTP client behavior, without external API calls."""
 import asyncio
 from collections.abc import AsyncIterator
 import json

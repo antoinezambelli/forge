@@ -1,7 +1,6 @@
 """Tests for StepEnforcer."""
 
 from tests.canonical import call
-from forge.core.codecs import argument_value
 from forge.guardrails import StepEnforcer
 
 

@@ -1,7 +1,6 @@
 """Prompt rendering and text tool-call parser contracts."""
 
 from forge.core.workflow import ToolDefinition
-from tests.canonical import call
 from forge.core.messages import ToolCallPart
 from forge.core.codecs import argument_value
 from forge.prompts.templates import build_tool_prompt, extract_tool_call, rescue_tool_call

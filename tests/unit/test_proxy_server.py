@@ -1,8 +1,9 @@
+"""Tests for proxy HTTP server."""
+
 from forge.clients.replies import text_reply
 from tests.canonical import assistant, call
 from tests.conftest import MockClient
 
-"""Tests for proxy HTTP server."""
 import asyncio
 import gzip
 import json

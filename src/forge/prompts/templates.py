@@ -246,9 +246,9 @@ def _parse_mistral_bracket_tool_calls(
 
 
 def rescue_tool_call(text: str, available_tools: list[str]) -> list[ToolCallPart]:
-    """Try to parse ToolCalls from a TextResponse that failed native FC.
+    """Rescue tool-call parts from visible text after native FC failed.
 
-    Used by the runner to rescue valid tool calls that the model emitted as
+    Used by the response validator to rescue valid tool calls the model emitted as
     free text instead of structured output. Returns an empty list if nothing
     parseable is found — caller falls through to the normal retry nudge.
 

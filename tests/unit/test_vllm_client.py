@@ -1,8 +1,9 @@
-from forge.core.messages import RichMessage, ReasoningPart
+"""Tests for forge.clients.vllm — VLLMClient with mocked HTTP."""
+
+from forge.core.messages import RichMessage
 from forge.core.codecs import argument_value
 from tests.canonical import send, send_stream, calls as reply_calls, visible, reasoning
 
-"""Tests for forge.clients.vllm — VLLMClient with mocked HTTP."""
 import json
 from copy import deepcopy
 from unittest.mock import AsyncMock, MagicMock

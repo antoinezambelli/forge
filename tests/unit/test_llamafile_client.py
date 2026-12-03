@@ -1,8 +1,9 @@
-from forge.core.messages import RichMessage, ReasoningPart
+"""Tests for forge.clients.llamafile — LlamafileClient with mocked HTTP."""
+
+from forge.core.messages import RichMessage
 from forge.core.codecs import argument_value
 from tests.canonical import send, send_stream, calls as reply_calls, visible, reasoning
 
-"""Tests for forge.clients.llamafile — LlamafileClient with mocked HTTP."""
 import json
 from pathlib import Path
 import pytest

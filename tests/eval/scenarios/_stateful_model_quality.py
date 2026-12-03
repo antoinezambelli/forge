@@ -299,15 +299,15 @@ def _build_tool_selection_stateful() -> tuple[Workflow, callable]:
     # 6 distractors — same as lambda version
     distractors: dict[str, ToolDefinition] = {
         "search_web": ToolDefinition(name="search_web", description="Search the web for information.",
-                          input_schema=QUERY_SCHEMA),
+                                     input_schema=QUERY_SCHEMA),
         "read_file": ToolDefinition(name="read_file", description="Read a file from disk.",
-                          input_schema=PATH_SCHEMA),
+                                    input_schema=PATH_SCHEMA),
         "list_directory": ToolDefinition(name="list_directory", description="List contents of a directory.",
-                          input_schema=PATH_SCHEMA),
+                                         input_schema=PATH_SCHEMA),
         "run_command": ToolDefinition(name="run_command", description="Run a shell command.",
-                          input_schema=CMD_SCHEMA),
+                                      input_schema=CMD_SCHEMA),
         "send_email": ToolDefinition(name="send_email", description="Send an email.",
-                          input_schema=TO_SCHEMA),
+                                     input_schema=TO_SCHEMA),
     }
     distractors_handlers = {
         "search_web": lambda **kw: "No results found.",
@@ -319,20 +319,20 @@ def _build_tool_selection_stateful() -> tuple[Workflow, callable]:
 
     real_tools: dict[str, ToolDefinition] = {
         "lookup_user": ToolDefinition(
-                name="lookup_user",
-                description="Look up a user by name.",
-                input_schema=NAME_SCHEMA,
-            ),
+            name="lookup_user",
+            description="Look up a user by name.",
+            input_schema=NAME_SCHEMA,
+        ),
         "get_permissions": ToolDefinition(
-                name="get_permissions",
-                description="Get permissions for a user by their user ID.",
-                input_schema=USER_ID_SCHEMA,
-            ),
+            name="get_permissions",
+            description="Get permissions for a user by their user ID.",
+            input_schema=USER_ID_SCHEMA,
+        ),
         "respond": ToolDefinition(
-                name="respond",
-                description="Provide the final answer to the user.",
-                input_schema=ANSWER_SCHEMA,
-            ),
+            name="respond",
+            description="Provide the final answer to the user.",
+            input_schema=ANSWER_SCHEMA,
+        ),
     }
     real_tools_handlers = {
         "lookup_user": lambda **kw: db.lookup_user(kw["name"]),

@@ -26,6 +26,8 @@ from forge.clients.base import (
     format_tool,
     resolve_request_headers,
     static_auth_present,
+    RequestMetadata,
+    InferenceRequest,
 )
 from forge.clients.sampling_defaults import apply_sampling_defaults
 from forge.core.workflow import ToolDefinition
@@ -38,17 +40,12 @@ from forge.core.messages import (
     ReasoningPart,
     MessageRole,
 )
-from forge.clients.base import RequestMetadata, InferenceRequest
 from forge.core.codecs import render_openai, replay_messages
 from forge.core.reasoning import REASONING_MESSAGE_FIELDS
 from forge.clients.requests import request_extras
 from forge.clients.replies import openai_reply, openai_stream, text_reply
 from forge.errors import BackendError, ContextDiscoveryError
 from forge.prompts.templates import build_tool_prompt, extract_tool_call
-
-# Re-exported under the historical private name so existing imports
-# (`from forge.clients.llamafile import _extract_think_tags`) keep working.
-from forge.prompts.think_tags import extract_think_tags as _extract_think_tags
 
 # Multi-shard GGUF naming convention: "<stem>-00001-of-00003.gguf". The shard
 # index is filesystem layout, not model identity, so strip it for the
@@ -484,18 +481,6 @@ class LlamafileClient:
         """Close the underlying httpx connection pool."""
         await self._http.aclose()
 
-    def _request_headers(
-        self,
-        extra_headers: dict[str, str] | None,
-    ) -> dict[str, str] | None:
-        """Per-call headers to apply, enforcing the one-credential rule.
-
-        Returns the dict to pass as httpx ``headers=`` (merged over the
-        construction headers, request winning), or None. Never mutates the
-        shared client's construction headers.
-        """
-        return resolve_request_headers(self._static_auth, extra_headers)
-
     def _apply_id_slot(self, body: dict[str, Any]) -> None:
         """Inject id_slot into a request body if configured."""
         if self._id_slot is not None:
@@ -582,7 +567,9 @@ class LlamafileClient:
                 + _prompt_text(prepared[0]["content"]),
             }
         headers = httpx.Headers(self._http.headers)
-        headers.update(self._request_headers(metadata.extra_headers) or {})
+        headers.update(
+            resolve_request_headers(self._static_auth, metadata.extra_headers) or {}
+        )
         return InferenceRequest(
             body,
             self._chat_url,

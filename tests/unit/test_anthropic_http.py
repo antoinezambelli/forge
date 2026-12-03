@@ -1,7 +1,8 @@
+"HTTP-boundary regressions for native API versions and SDK transport parity."
+
 from tests.canonical import send, send_stream
 from forge.clients.base import RequestMetadata
 
-"HTTP-boundary regressions for native API versions and SDK transport parity."
 import asyncio
 import json
 import httpx

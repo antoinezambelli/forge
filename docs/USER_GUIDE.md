@@ -508,8 +508,9 @@ and vLLM adapters, the OpenAI-shaped per-call dictionary carries
 `temperature`, `top_p`, `top_k`, `min_p`, `repeat_penalty`,
 `presence_penalty`, and `seed`. Ollama translates supported values into its
 native options. `AnthropicClient` ignores this OpenAI-shaped dictionary; on a
-clean Anthropic-to-Anthropic request, caller-authored Anthropic body fields are
-preserved instead. The proxy's pre-built client remains a blank slate.
+native Anthropic-to-Anthropic request, caller-authored Anthropic body fields
+remain in request-local metadata across guardrail retries. The proxy's pre-built
+client remains a blank slate.
 
 ```bash
 curl http://localhost:8081/v1/chat/completions \

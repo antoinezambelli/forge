@@ -1,13 +1,13 @@
-from forge.core.messages import ReasoningPart, TextPart, ConversationState
+"""Tests for proxy message conversion (Anthropic ↔ forge)."""
+
+from forge.core.messages import ReasoningPart
 from forge.clients.base import RequestMetadata
 from forge.clients.requests import request_extras
 from tests.canonical import assistant, call
 
-"""Tests for proxy message conversion (Anthropic ↔ forge)."""
 import json
 import pytest
 from forge.proxy.convert_anthropic import (
-    anthropic_to_messages,
     anthropic_tools_to_definitions,
     reply_to_anthropic,
     text_response_to_anthropic,

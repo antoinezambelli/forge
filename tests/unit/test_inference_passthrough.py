@@ -2,10 +2,10 @@
 
 from copy import deepcopy
 import pytest
-from forge.clients.base import RequestMetadata, TokenUsage, ChunkType
+from forge.clients.base import TokenUsage, ChunkType
 from forge.context.manager import ContextManager
 from forge.context.strategies import NoCompact
-from forge.core.codecs import openai_state, anthropic_state, argument_value
+from forge.core.codecs import openai_state, argument_value
 from forge.core.inference import run_inference
 from forge.core.messages import (
     TextPart,

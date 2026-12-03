@@ -4,7 +4,7 @@ import pytest
 
 from forge.core.messages import RichMessage, MessageRole
 from forge.clients.replies import text_reply
-from tests.canonical import assistant, call
+from tests.canonical import call
 from forge.guardrails import Nudge, ResponseValidator
 
 

@@ -1,3 +1,5 @@
+"""Tests for forge.clients.ollama — OllamaClient with mocked HTTP."""
+
 from forge.core.codecs import openai_state, render_openai
 
 
@@ -5,13 +7,11 @@ def native_messages(messages):
     return render_openai(openai_state(messages).messages, ollama=True)
 
 
-from forge.core.messages import ConversationState, RichMessage, ReasoningPart
+from forge.core.messages import RichMessage
 from forge.core.codecs import argument_value
 from tests.canonical import send, send_stream, calls as reply_calls, visible, reasoning
 
-"""Tests for forge.clients.ollama — OllamaClient with mocked HTTP."""
 import json
-from typing import Literal
 import httpx
 import pytest
 from unittest.mock import AsyncMock, MagicMock

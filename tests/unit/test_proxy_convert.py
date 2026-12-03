@@ -1,12 +1,10 @@
-from forge.core.messages import ReasoningPart, TextPart, ConversationState
-from forge.clients.base import RequestMetadata
-from forge.clients.requests import request_extras
+"""Tests for proxy message conversion (OpenAI ↔ forge)."""
+
+from forge.core.messages import ReasoningPart
 from tests.canonical import assistant, call
 
-"""Tests for proxy message conversion (OpenAI ↔ forge)."""
 import json
 from forge.proxy.convert import (
-    openai_to_messages,
     reply_to_openai,
     text_response_to_openai,
     reply_to_sse_events,

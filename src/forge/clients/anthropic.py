@@ -28,10 +28,11 @@ from forge.clients.base import (
     has_auth_header,
     resolve_request_headers,
     static_auth_present,
+    RequestMetadata,
+    InferenceRequest,
 )
 from forge.core.workflow import ToolDefinition
 from forge.core.messages import ConversationState, RichMessage
-from forge.clients.base import RequestMetadata, InferenceRequest
 from forge.core.codecs import render_anthropic, replay_messages
 from forge.clients.requests import request_extras
 from forge.clients.replies import anthropic_reply

@@ -5,7 +5,7 @@ backend's reasoning parser is absent — or doesn't split a given model's output
 into a dedicated field — that thinking arrives inline in the message
 ``content`` instead. This module is the single source of truth for detecting
 and extracting those blocks, used by the client adapters (to populate
-``ToolCall.reasoning`` and to clean ``TextResponse`` content) and by the
+``ReasoningPart`` values and clean visible ``TextPart`` content) and by the
 prompt-rescue path in ``templates`` (to strip thinking before parsing a
 rehearsed tool call).
 

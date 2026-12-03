@@ -23,11 +23,12 @@ from forge.clients.base import (
     format_tool,
     resolve_request_headers,
     static_auth_present,
+    RequestMetadata,
+    InferenceRequest,
 )
 from forge.clients.sampling_defaults import apply_sampling_defaults
 from forge.core.workflow import ToolDefinition
 from forge.core.messages import ConversationState, RichMessage
-from forge.clients.base import RequestMetadata, InferenceRequest
 from forge.core.codecs import render_openai, replay_messages
 from forge.clients.requests import request_extras
 from forge.clients.replies import openai_reply, text_reply
@@ -131,18 +132,6 @@ class OllamaClient:
         """Close the underlying httpx connection pool."""
         await self._http.aclose()
 
-    def _request_headers(
-        self,
-        extra_headers: dict[str, str] | None,
-    ) -> dict[str, str] | None:
-        """Per-call headers to apply, enforcing the one-credential rule.
-
-        Returns the dict to pass as httpx ``headers=`` (merged over the
-        construction headers, request winning), or None. Never mutates the
-        shared client's construction headers.
-        """
-        return resolve_request_headers(self._static_auth, extra_headers)
-
     # Sampling fields recognized in per-call overrides. ``seed`` is
     # accepted only as a per-call override (not an instance field).
     _SAMPLING_FIELDS = (
@@ -217,7 +206,9 @@ class OllamaClient:
         if "litellm_session_id" in passthrough:
             body["litellm_session_id"] = passthrough["litellm_session_id"]
         headers = httpx.Headers(self._http.headers)
-        headers.update(self._request_headers(metadata.extra_headers) or {})
+        headers.update(
+            resolve_request_headers(self._static_auth, metadata.extra_headers) or {}
+        )
         return InferenceRequest(
             body,
             self._chat_url,

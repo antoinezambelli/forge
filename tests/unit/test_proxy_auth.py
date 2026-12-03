@@ -1,14 +1,15 @@
-from forge.clients.replies import text_reply
-from tests.canonical import assistant, call
-from tests.conftest import MockClient
-from unittest.mock import MagicMock
-
 """Proxy credential handling (forge v0.8.0 Phase C).
 
 Covers forge.proxy.auth (inbound extraction, cross-protocol relocation, the
 two-source rule) and the handler threading the resolved credential to the
 backend client.
 """
+
+from forge.clients.replies import text_reply
+from tests.canonical import assistant, call
+from tests.conftest import MockClient
+from unittest.mock import MagicMock
+
 from unittest.mock import AsyncMock
 import pytest
 from forge._backend_profiles import ClientAdapter

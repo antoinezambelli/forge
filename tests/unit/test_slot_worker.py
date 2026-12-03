@@ -384,7 +384,6 @@ class TestErrorHandling:
     @pytest.mark.asyncio
     async def test_exception_propagates_to_caller(self):
         """Exceptions from the runner propagate to the submit() caller."""
-        from forge.errors import MaxIterationsError
 
         client = MockClient(
             [

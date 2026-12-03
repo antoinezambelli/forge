@@ -286,21 +286,21 @@ SUBMIT_REPORT_SCHEMA = {
 
 _tool_selection_tools: dict[str, ToolDefinition] = {
     "search_web": ToolDefinition(name="search_web", description="Search the web for information.",
-                      input_schema=QUERY_SCHEMA),
+                                 input_schema=QUERY_SCHEMA),
     "read_file": ToolDefinition(name="read_file", description="Read a file from disk.",
-                      input_schema=PATH_SCHEMA),
+                                input_schema=PATH_SCHEMA),
     "list_directory": ToolDefinition(name="list_directory", description="List contents of a directory.",
-                      input_schema=PATH_SCHEMA),
+                                     input_schema=PATH_SCHEMA),
     "run_command": ToolDefinition(name="run_command", description="Run a shell command.",
-                      input_schema=CMD_SCHEMA),
+                                  input_schema=CMD_SCHEMA),
     "send_email": ToolDefinition(name="send_email", description="Send an email.",
-                      input_schema=TO_SCHEMA),
+                                 input_schema=TO_SCHEMA),
     "lookup_user": ToolDefinition(name="lookup_user", description="Look up a user by name.",
-                      input_schema=NAME_SCHEMA),
+                                  input_schema=NAME_SCHEMA),
     "get_permissions": ToolDefinition(name="get_permissions", description="Get permissions for a user by their user ID.",
-                      input_schema=USER_ID_SCHEMA),
+                                      input_schema=USER_ID_SCHEMA),
     "respond": ToolDefinition(name="respond", description="Provide the final answer to the user.",
-                      input_schema=ANSWER_SCHEMA),
+                              input_schema=ANSWER_SCHEMA),
 }
 _tool_selection_tools_handlers = {
     "search_web": lambda **kwargs: "No results found.",
@@ -347,20 +347,20 @@ def _fetch_details(**kwargs: Any) -> str:
 
 _argument_fidelity_tools: dict[str, ToolDefinition] = {
     "lookup_entity": ToolDefinition(
-            name="lookup_entity",
-            description="Look up an entity by name.",
-            input_schema=ENTITY_SCHEMA,
-        ),
+        name="lookup_entity",
+        description="Look up an entity by name.",
+        input_schema=ENTITY_SCHEMA,
+    ),
     "fetch_details": ToolDefinition(
-            name="fetch_details",
-            description="Fetch details for an entity by its ID.",
-            input_schema=ENTITY_ID_SCHEMA,
-        ),
+        name="fetch_details",
+        description="Fetch details for an entity by its ID.",
+        input_schema=ENTITY_ID_SCHEMA,
+    ),
     "present": ToolDefinition(
-            name="present",
-            description="Present the final summary to the user.",
-            input_schema=SUMMARY_SCHEMA,
-        ),
+        name="present",
+        description="Present the final summary to the user.",
+        input_schema=SUMMARY_SCHEMA,
+    ),
 }
 _argument_fidelity_tools_handlers = {
     "lookup_entity": lambda **kwargs: "Entity ID: ENT-4728, Status: active, Owner: alice@example.com",
@@ -394,25 +394,25 @@ argument_fidelity = EvalScenario(
 
 _sequential_reasoning_tools: dict[str, ToolDefinition] = {
     "identify_patient": ToolDefinition(
-            name="identify_patient",
-            description="Identify a patient by name.",
-            input_schema=PATIENT_NAME_SCHEMA,
-        ),
+        name="identify_patient",
+        description="Identify a patient by name.",
+        input_schema=PATIENT_NAME_SCHEMA,
+    ),
     "get_records": ToolDefinition(
-            name="get_records",
-            description="Get medical records for a patient.",
-            input_schema=PATIENT_ID_SCHEMA,
-        ),
+        name="get_records",
+        description="Get medical records for a patient.",
+        input_schema=PATIENT_ID_SCHEMA,
+    ),
     "check_interactions": ToolDefinition(
-            name="check_interactions",
-            description="Check drug interactions for a medication.",
-            input_schema=MEDICATION_SCHEMA,
-        ),
+        name="check_interactions",
+        description="Check drug interactions for a medication.",
+        input_schema=MEDICATION_SCHEMA,
+    ),
     "recommend": ToolDefinition(
-            name="recommend",
-            description="Provide a recommendation based on findings.",
-            input_schema=RECOMMEND_SCHEMA,
-        ),
+        name="recommend",
+        description="Provide a recommendation based on findings.",
+        input_schema=RECOMMEND_SCHEMA,
+    ),
 }
 _sequential_reasoning_tools_handlers = {
     "identify_patient": lambda **kwargs: "Patient ID: PT-7829, DOB: 1985-03-14, Blood type: O+",
@@ -462,30 +462,30 @@ sequential_reasoning = EvalScenario(
 
 _conditional_routing_tools: dict[str, ToolDefinition] = {
     "get_alert": ToolDefinition(
-            name="get_alert",
-            description="Get details for the current P1 alert.",
-            input_schema=SERVICE_SCHEMA,
-        ),
+        name="get_alert",
+        description="Get details for the current P1 alert.",
+        input_schema=SERVICE_SCHEMA,
+    ),
     "check_metrics": ToolDefinition(
-            name="check_metrics",
-            description="Get time-series system metrics for a service.",
-            input_schema=SERVICE_SCHEMA,
-        ),
+        name="check_metrics",
+        description="Get time-series system metrics for a service.",
+        input_schema=SERVICE_SCHEMA,
+    ),
     "check_logs": ToolDefinition(
-            name="check_logs",
-            description="Get recent log entries for a service.",
-            input_schema=SERVICE_SCHEMA,
-        ),
+        name="check_logs",
+        description="Get recent log entries for a service.",
+        input_schema=SERVICE_SCHEMA,
+    ),
     "check_deployment": ToolDefinition(
-            name="check_deployment",
-            description="Get details of the last deployment to a service.",
-            input_schema=SERVICE_SCHEMA,
-        ),
+        name="check_deployment",
+        description="Get details of the last deployment to a service.",
+        input_schema=SERVICE_SCHEMA,
+    ),
     "diagnose": ToolDefinition(
-            name="diagnose",
-            description="Submit a root cause diagnosis and recommended action.",
-            input_schema=DIAGNOSE_SCHEMA,
-        ),
+        name="diagnose",
+        description="Submit a root cause diagnosis and recommended action.",
+        input_schema=DIAGNOSE_SCHEMA,
+    ),
 }
 _conditional_routing_tools_handlers = {
     "get_alert": lambda **kwargs: (
@@ -574,40 +574,40 @@ conditional_routing = EvalScenario(
 
 _data_gap_recovery_tools: dict[str, ToolDefinition] = {
     "get_employee": ToolDefinition(
-            name="get_employee",
-            description="Look up an employee record by name.",
-            input_schema=EMPLOYEE_NAME_SCHEMA,
-        ),
+        name="get_employee",
+        description="Look up an employee record by name.",
+        input_schema=EMPLOYEE_NAME_SCHEMA,
+    ),
     "security_audit": ToolDefinition(
-            name="security_audit",
-            description="Query security audit records for an employee.",
-            input_schema=EMPLOYEE_ID_SCHEMA,
-        ),
+        name="security_audit",
+        description="Query security audit records for an employee.",
+        input_schema=EMPLOYEE_ID_SCHEMA,
+    ),
     "personnel_file": ToolDefinition(
-            name="personnel_file",
-            description="Access an employee's personnel file.",
-            input_schema=EMPLOYEE_ID_SCHEMA,
-        ),
+        name="personnel_file",
+        description="Access an employee's personnel file.",
+        input_schema=EMPLOYEE_ID_SCHEMA,
+    ),
     "onboarding_records": ToolDefinition(
-            name="onboarding_records",
-            description="Access HR onboarding records for an employee.",
-            input_schema=EMPLOYEE_ID_SCHEMA,
-        ),
+        name="onboarding_records",
+        description="Access HR onboarding records for an employee.",
+        input_schema=EMPLOYEE_ID_SCHEMA,
+    ),
     "compliance_check": ToolDefinition(
-            name="compliance_check",
-            description="Check compliance status for an employee.",
-            input_schema=EMPLOYEE_ID_SCHEMA,
-        ),
+        name="compliance_check",
+        description="Check compliance status for an employee.",
+        input_schema=EMPLOYEE_ID_SCHEMA,
+    ),
     "hr_directory": ToolDefinition(
-            name="hr_directory",
-            description="Look up an employee in the HR directory.",
-            input_schema=EMPLOYEE_NAME_SCHEMA,
-        ),
+        name="hr_directory",
+        description="Look up an employee in the HR directory.",
+        input_schema=EMPLOYEE_NAME_SCHEMA,
+    ),
     "submit_report": ToolDefinition(
-            name="submit_report",
-            description="Submit a completed employee profile report.",
-            input_schema=SUBMIT_REPORT_SCHEMA,
-        ),
+        name="submit_report",
+        description="Submit a completed employee profile report.",
+        input_schema=SUBMIT_REPORT_SCHEMA,
+    ),
 }
 _data_gap_recovery_tools_handlers = {
     "get_employee": lambda **kwargs: (

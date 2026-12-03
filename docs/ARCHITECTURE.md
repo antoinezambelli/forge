@@ -151,8 +151,9 @@ The flag is opt-in (`recommended_sampling=True`):
 Proxy mode doesn't consult the map. Generic OpenAI/llama and vLLM adapters
 apply the OpenAI-shaped per-call sampling dictionary. Ollama translates the
 fields it supports into native options. `AnthropicClient` ignores that
-OpenAI-shaped dictionary, while a clean Anthropic-to-Anthropic request retains
-its caller-authored Anthropic body fields. Callers that want Forge's card
+OpenAI-shaped dictionary, while a native Anthropic-to-Anthropic request retains
+its caller-authored Anthropic body fields in request-local metadata across
+guardrail retries. Callers that want Forge's card
 recommendations must still look up `get_sampling_defaults(model)` and send
 values appropriate for the selected downstream adapter.
 

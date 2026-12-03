@@ -1,8 +1,9 @@
+"""Tests for forge.clients.openai_compat — OpenAICompatClient with mocked HTTP."""
+
 from forge.core.messages import RichMessage, ReasoningPart
 from forge.core.codecs import argument_value
 from tests.canonical import send, send_stream, calls as reply_calls, visible, reasoning
 
-"""Tests for forge.clients.openai_compat — OpenAICompatClient with mocked HTTP."""
 import json
 import httpx
 import pytest

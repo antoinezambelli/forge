@@ -12,7 +12,7 @@ from tests.canonical import assistant, call
 from forge.core.messages import TextPart
 
 from tests.conftest import MockClient
-from tests.eval.eval_runner import EvalConfig, RunResult, run_scenario
+from tests.eval.eval_runner import EvalConfig, run_scenario
 from tests.eval.scenarios import compaction_chain_p1, basic_2step
 
 # The eval-budget tests expect the client to return a "stuck" TextResponse

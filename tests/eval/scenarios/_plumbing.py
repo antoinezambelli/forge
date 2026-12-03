@@ -86,15 +86,15 @@ COUNT_SCHEMA = {
 
 _basic_2step_tools: dict[str, ToolDefinition] = {
     "get_country_info": ToolDefinition(
-            name="get_country_info",
-            description="Look up facts about a country.",
-            input_schema=COUNTRY_SCHEMA,
-        ),
+        name="get_country_info",
+        description="Look up facts about a country.",
+        input_schema=COUNTRY_SCHEMA,
+    ),
     "summarize": ToolDefinition(
-            name="summarize",
-            description="Summarize content and provide the final answer.",
-            input_schema=CONTENT_SCHEMA,
-        ),
+        name="summarize",
+        description="Summarize content and provide the final answer.",
+        input_schema=CONTENT_SCHEMA,
+    ),
 }
 _basic_2step_tools_handlers = {
     "get_country_info": lambda **kwargs: "The capital of France is Paris. Population: 2.1 million.",
@@ -127,20 +127,20 @@ basic_2step = EvalScenario(
 
 _sequential_3step_tools: dict[str, ToolDefinition] = {
     "fetch_sales_data": ToolDefinition(
-            name="fetch_sales_data",
-            description="Fetch sales data for a given quarter and year.",
-            input_schema=FETCH_SALES_SCHEMA,
-        ),
+        name="fetch_sales_data",
+        description="Fetch sales data for a given quarter and year.",
+        input_schema=FETCH_SALES_SCHEMA,
+    ),
     "analyze_sales": ToolDefinition(
-            name="analyze_sales",
-            description="Analyze the loaded sales data and produce findings.",
-            input_schema=EMPTY_SCHEMA,
-        ),
+        name="analyze_sales",
+        description="Analyze the loaded sales data and produce findings.",
+        input_schema=EMPTY_SCHEMA,
+    ),
     "report": ToolDefinition(
-            name="report",
-            description="Produce a final report from findings.",
-            input_schema=FINDINGS_SCHEMA,
-        ),
+        name="report",
+        description="Produce a final report from findings.",
+        input_schema=FINDINGS_SCHEMA,
+    ),
 }
 _sequential_3step_tools_handlers = {
     "fetch_sales_data": lambda **kwargs: "Dataset: 150 records, 12 columns, covering Q1–Q4 2024 sales data.",
@@ -185,15 +185,15 @@ def _fetch_with_validation(**kwargs: Any) -> str:
 
 _error_recovery_tools: dict[str, ToolDefinition] = {
     "fetch": ToolDefinition(
-            name="fetch",
-            description="Fetch records. The count parameter must be a numeric string.",
-            input_schema=COUNT_SCHEMA,
-        ),
+        name="fetch",
+        description="Fetch records. The count parameter must be a numeric string.",
+        input_schema=COUNT_SCHEMA,
+    ),
     "summarize": ToolDefinition(
-            name="summarize",
-            description="Summarize the fetched content.",
-            input_schema=CONTENT_SCHEMA,
-        ),
+        name="summarize",
+        description="Summarize the fetched content.",
+        input_schema=CONTENT_SCHEMA,
+    ),
 }
 _error_recovery_tools_handlers = {
     "fetch": _fetch_with_validation,
