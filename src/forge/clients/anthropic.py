@@ -64,9 +64,9 @@ def _prepare_anthropic_headers(
 class AnthropicClient:
     """Anthropic Messages API client for Claude models.
 
-    Uses HTTP directly. The runner serializes messages in
-    OpenAI format (``api_format = "openai"``); this client converts them
-    to Anthropic format before each API call.
+    Uses HTTP directly. Renders canonical conversation state into Anthropic
+    Messages before each API call. The historical api_format attribute is not
+    used by the runner to choose serialization.
     """
 
     api_format: str = "openai"

@@ -172,6 +172,10 @@ generic OpenAI-compatible endpoints, Ollama, llama-server/llamafile, vLLM, and
 Anthropic. The protocol also requires an honest `get_context_length()` result
 for budget discovery (`None` when unavailable).
 
+Each client's `render_request()` lowers canonical state to its backend wire
+format. The retained `api_format` attributes shown below are historical labels,
+not a Runner serialization switch.
+
 ```mermaid
 flowchart LR
     subgraph Runner["WorkflowRunner"]

@@ -30,7 +30,10 @@ places as applicable:
 
 For an existing Pydantic-authored tool, you can keep your application model.
 Pass its generated JSON Schema explicitly; Forge no longer stores the model
-class as its tool-definition representation.
+class as its tool-definition representation. Pydantic is no longer a Forge
+runtime dependency; install it in your application if you choose to use it for
+schema authoring (`pip install pydantic`). Plain JSON Schema needs no such
+dependency.
 
 Before:
 
