@@ -8,6 +8,7 @@ from forge.core.messages import *
 from forge.core.codecs import (
     openai_state,
     anthropic_state,
+    anthropic_message,
     render_openai,
     render_anthropic,
     decode_arguments,
@@ -169,6 +170,30 @@ def test_forge_fields_are_direct_and_never_rendered():
     message = RichMessage(MessageRole.USER, [TextPart("x")], step_index=4, forge_purpose="retry")
     assert render_openai([message]) == [{"role": "user", "content": "x"}]
     assert not hasattr(message, "metadata")
+
+
+def test_anthropic_correction_grouping_preserves_canonical_messages_and_result_extras():
+    messages = [
+        RichMessage(
+            MessageRole.TOOL,
+            [ToolResultPart(
+                str(i), [TextPart("bad call")], "error", extra_fields={"is_error": True}
+            )],
+            step_index=1,
+            forge_purpose="unknown_tool",
+        )
+        for i in range(2)
+    ]
+    messages.append(anthropic_message({"role": "user", "content": "caller boundary"}))
+    before = deepcopy(messages)
+
+    _, wire = render_anthropic(messages)
+
+    assert len(wire) == 2
+    assert [p["tool_use_id"] for p in wire[0]["content"]] == ["0", "1"]
+    assert all(p["is_error"] for p in wire[0]["content"])
+    assert wire[1] == {"role": "user", "content": "caller boundary"}
+    assert messages == before
 
 
 def test_missing_history_id_fallbacks_and_empty_result_reference():

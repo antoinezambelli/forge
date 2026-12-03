@@ -118,6 +118,52 @@ async def test_native_version_survives_guardrail_rebuild_and_concurrent_requests
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("fault", ["unknown_tool", "tool_arg_validation"])
+async def test_native_parallel_retry_groups_only_generated_results(fault):
+    client = AnthropicClient(model=None, api_key="static")
+    requests = []
+
+    def handler(request):
+        requests.append(json.loads(request.content))
+        blocks = [
+            {
+                "type": "tool_use",
+                "id": f"backend_{i}",
+                "name": "ghost" if fault == "unknown_tool" else "search",
+                "input": {} if fault == "unknown_tool" else [],
+            }
+            for i in range(2)
+        ] if len(requests) == 1 else [
+            {"type": "tool_use", "id": "accepted", "name": "search", "input": {}}
+        ]
+        return httpx.Response(200, json=_reply(blocks))
+
+    _http(client, handler)
+    history = [
+        {"role": "user", "content": [{"type": "text", "text": "one", "x": 1}]},
+        {"role": "user", "content": "two", "x": 2},
+    ]
+    try:
+        await _proxy(client, _body(messages=history, tools=[
+            {"name": "search", "input_schema": {"type": "object"}}
+        ]))
+    finally:
+        await client.aclose()
+
+    assert len(requests) == 2
+    assert requests[0]["messages"] == history
+    assert requests[1]["messages"][:2] == history
+    rejected, correction = requests[1]["messages"][2:]
+    assert correction["role"] == "user"
+    assert [p["tool_use_id"] for p in correction["content"]] == [
+        p["id"] for p in rejected["content"]
+    ]
+    assert all(p["type"] == "tool_result" for p in correction["content"])
+    prefix = "[UnknownTool]" if fault == "unknown_tool" else "[ToolArgValidationError]"
+    assert all(p["content"].startswith(prefix) for p in correction["content"])
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("backend", ["anthropic", "openai"])
 async def test_cross_protocol_version_policy(backend):
     client = (

@@ -299,7 +299,16 @@ def render_anthropic(
     system = None
     result = []
     pending = []
+    previous_correction = None
     for message in messages:
+        correction = (
+            (message.step_index, message.forge_purpose)
+            if message.role == MessageRole.TOOL
+            and message.forge_purpose in {"unknown_tool", "tool_arg_validation"}
+            else None
+        )
+        join_correction = correction is not None and correction == previous_correction
+        previous_correction = correction
         blocks = []
         for part in message.parts:
             if isinstance(part, TextPart):
@@ -381,7 +390,10 @@ def render_anthropic(
             if message.role == MessageRole.TOOL:
                 fields.pop("name", None)
                 fields.pop("tool_call_id", None)
-            result.append({**fields, "role": role, "content": content})
+            if join_correction:
+                result[-1]["content"].extend(blocks)
+            else:
+                result.append({**fields, "role": role, "content": content})
     if merge_consecutive:
         merged = []
         for item in result:
