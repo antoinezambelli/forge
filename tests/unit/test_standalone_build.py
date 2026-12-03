@@ -42,7 +42,6 @@ def passing_evidence(form: str = "onedir") -> dict[str, object]:
             "required": {
                 "forge.clients.anthropic": True,
                 "forge_guardrails": True,
-                "pydantic": True,
                 "httpx": True,
                 "tomli_w": True,
             },
@@ -155,7 +154,6 @@ def test_toc_dependency_inventory(tmp_path: Path) -> None:
                         "PYMODULE",
                     ),
                     ("forge.clients.vllm", "forge/clients/vllm.py", "PYMODULE"),
-                    ("pydantic", "pydantic/__init__.py", "PYMODULE"),
                     ("httpx", "httpx/__init__.py", "PYMODULE"),
                     ("tomli_w", "tomli_w/__init__.py", "PYMODULE"),
                     ("forge_guardrails-0.9.0.dist-info/METADATA", "metadata", "DATA"),
@@ -180,7 +178,7 @@ def test_backend_executable_fails_dependency_inventory(tmp_path: Path) -> None:
 
 def test_nested_elf_failure_is_not_hidden_by_passing_launcher(tmp_path: Path) -> None:
     launcher = tmp_path / "forge-proxy"
-    nested = tmp_path / "_internal" / "pydantic_core.so"
+    nested = tmp_path / "_internal" / "native_extension.so"
     nested.parent.mkdir()
     launcher.write_bytes(b"\x7fELFlauncher")
     nested.write_bytes(b"\x7fELFnested")
@@ -192,19 +190,19 @@ def test_nested_elf_failure_is_not_hidden_by_passing_launcher(tmp_path: Path) ->
         version = "GLIBC_2.39" if Path(args[-1]) == launcher else "GLIBC_2.40"
         return subprocess.CompletedProcess(args, 0, stdout=version, stderr="")
 
-    with pytest.raises(ValueError, match="pydantic_core.*GLIBC_2.40"):
+    with pytest.raises(ValueError, match="native_extension.*GLIBC_2.40"):
         evidence.inspect_glibc([launcher, nested], runner=fake_readelf)
 
 
 def test_onefile_launcher_is_included_in_glibc_inspection(tmp_path: Path) -> None:
     launcher = tmp_path / "forge-proxy"
-    nested = tmp_path / "_internal" / "pydantic_core.so"
+    nested = tmp_path / "_internal" / "native_extension.so"
     nested.parent.mkdir()
     launcher.write_bytes(b"\x7fELFlauncher")
     nested.write_bytes(b"\x7fELFnested")
     package_toc = tmp_path / "PKG-00.toc"
     package_toc.write_text(
-        repr([("pydantic_core.so", str(nested), "BINARY")]),
+        repr([("native_extension.so", str(nested), "BINARY")]),
         encoding="utf-8",
     )
 

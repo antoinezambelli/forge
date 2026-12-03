@@ -295,7 +295,6 @@ def _build_check_parser() -> argparse.ArgumentParser:
 def _runtime_check() -> None:
     for module in (
         "forge.clients.anthropic",
-        "pydantic",
         "httpx",
         "tomli_w",
     ):

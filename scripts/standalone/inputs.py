@@ -10,7 +10,6 @@ SUPPORTED_TARGETS = (
 
 COLLECT_PACKAGES = (
     "forge",
-    "pydantic",
     "httpx",
     "tomli_w",
 )
@@ -18,7 +17,6 @@ COLLECT_PACKAGES = (
 REQUIRED_CONTENT = (
     "forge.clients.anthropic",
     "forge_guardrails",
-    "pydantic",
     "httpx",
     "tomli_w",
 )
