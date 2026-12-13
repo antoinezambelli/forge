@@ -2,6 +2,18 @@
 
 All notable changes to forge are documented here.
 
+## [0.11.1] — 2026-12-13
+
+### Fixed
+
+- WorkflowRunner and Forge Proxy now replay malformed tool arguments as an
+  empty object in native tool history when Forge rejects a call and retries
+  ([#175](https://github.com/antoinezambelli/forge/issues/175)). This lets
+  chat templates that require an object process the correction instead of
+  failing with HTTP 500. Forge keeps the original arguments for diagnostics
+  and never executes the rejected call. Caller-supplied history and prompt
+  mode are unchanged.
+
 ## [0.11.0] — 2026-11-24
 
 Canonical conversation primitives for the Python library and standalone Forge
