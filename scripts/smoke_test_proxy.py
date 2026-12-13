@@ -720,12 +720,20 @@ async def specialized_external_adapters() -> None:
 
 async def retry_compaction_and_exhaustion() -> None:
     counts: dict[str, int] = {}
+    truncated = '{"city":"Par'
 
     def behavior(req: BackendRequest, _index: int) -> MockResponse:
         model = (req.json_body or {}).get("model", "")
         counts[model] = counts.get(model, 0) + 1
         if model == "retry-model" and counts[model] == 1:
             return MockResponse(body=_openai_response(text="please do it yourself"))
+        if model == "strict-model":
+            messages = req.json_body["messages"]
+            if len(messages) == 1:
+                return MockResponse(body=_openai_response(tool="weather", args=truncated))
+            args = messages[-2]["tool_calls"][0]["function"]["arguments"]
+            if not isinstance(json.loads(args), dict):
+                return MockResponse(status=500, body={"error": "Expected dict"})
         if model == "exhaust-model":
             return MockResponse(body=_openai_response(text="still plain text"))
         if model == "tool-error-model":
@@ -745,6 +753,26 @@ async def retry_compaction_and_exhaustion() -> None:
         assert retry_wires[0]["messages"] == retry["messages"]
         assert len(retry_wires[1]["messages"]) > len(retry_wires[0]["messages"])
         assert retry_wires[1]["messages"][0]["name"] == "raw-first-attempt"
+
+        strict = _chat_body(model="strict-model", tools=True)
+        recovered = await _request(proxy, "POST", "/v1/chat/completions", body=strict)
+        assert recovered.status_code == 200
+        accepted = recovered.json()["choices"][0]["message"]["tool_calls"][0]
+        assert json.loads(accepted["function"]["arguments"]) == {"city": "Paris"}
+        rejected, correction = backend.journal[-1].json_body["messages"][-2:]
+        call = rejected["tool_calls"][0]
+        assert call["function"]["arguments"] == "{}"
+        assert correction["tool_call_id"] == call["id"]
+        assert correction["content"].startswith("[ToolArgValidationError]")
+
+        # The same malformed call supplied by the caller is not Forge's to repair.
+        original = _openai_response(tool="weather", args=truncated)["choices"][0]["message"]
+        original["tool_calls"][0]["id"] = call["id"]
+        strict["messages"].extend([original, correction])
+        imported = await _request(proxy, "POST", "/v1/chat/completions", body=strict)
+        assert imported.status_code == 502
+        replay = backend.journal[-1].json_body["messages"][-2]["tool_calls"][0]
+        assert json.loads(replay["function"]["arguments"]) == truncated
 
         before = len(backend.journal)
         exhausted = await _request(

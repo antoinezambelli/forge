@@ -25,6 +25,7 @@ class ValidArguments:
 @dataclass(frozen=True)
 class InvalidArguments:
     received: Any
+    rejected_by_forge: bool = False
 
 
 def arguments_from_value(value: Any) -> ValidArguments | InvalidArguments:

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from forge.clients.base import (
     ChunkType,
     LLMClient,
@@ -15,6 +15,7 @@ from forge.clients.base import (
 from forge.context.manager import ContextManager
 from forge.core.messages import (
     ConversationState,
+    InvalidArguments,
     RichMessage,
     MessageRole,
     TextPart,
@@ -147,6 +148,9 @@ async def run_inference(
                 _on_exhausted(new_messages)
             return None
         if calls:
+            for call in calls:
+                if isinstance(call.arguments, InvalidArguments):
+                    call.arguments = replace(call.arguments, rejected_by_forge=True)
             prefix = (
                 "[ToolArgValidationError]"
                 if nudge.kind == "tool_arg_validation"
