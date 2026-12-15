@@ -5,7 +5,7 @@ import pytest
 from forge.clients.base import TokenUsage, ChunkType
 from forge.context.manager import ContextManager
 from forge.context.strategies import NoCompact
-from forge.core.codecs import openai_state, argument_value
+from forge.core.codecs import openai_state, argument_value, render_openai
 from forge.core.inference import run_inference
 from forge.core.messages import (
     TextPart,
@@ -117,11 +117,16 @@ async def test_structured_calls_take_precedence_over_visible_rescue_encoding():
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("value", [[], None, False, 0, 0.0, ""])
-async def test_invalid_calls_remain_correlated_on_retry_without_coercion(value):
+async def test_invalid_calls_retain_original_value_but_replay_an_object(value):
     failed_call = ToolCallPart("search", InvalidArguments(value))
     failed = assistant(TextPart("ordinary"), failed_call)
     state = openai_state([])
-    result = await infer(state, MockClient([failed, assistant(call())]))
+    client = MockClient([failed, assistant(call())])
+    result = await infer(state, client)
+    retry = client.send_calls[1].payload["messages"]
+    assert retry[0]["tool_calls"][0]["function"]["arguments"] == "{}"
+    ollama = render_openai(state.messages, ollama=True)
+    assert ollama[0]["tool_calls"][0]["function"]["arguments"] == {}
     assert state.messages[0] is failed and argument_value(failed_call) == value
     result_part = state.messages[1].parts[0]
     assert isinstance(result_part, ToolResultPart) and result_part.outcome == "error"

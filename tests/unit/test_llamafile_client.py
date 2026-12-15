@@ -574,6 +574,18 @@ class TestLlamafileNativeSend:
 
 
 class TestLlamafilePromptSend:
+    def test_rejected_arguments_remain_visible_in_prompt_history(self) -> None:
+        from forge.clients.base import RequestMetadata
+        from forge.core.messages import ConversationState, InvalidArguments, ToolCallPart
+        from tests.canonical import assistant
+
+        call = ToolCallPart("fetch", InvalidArguments(["x"], rejected_by_forge=True))
+        state = ConversationState([assistant(call)])
+        request = _make_client("prompt").render_request(state, None, RequestMetadata())
+        assert json.loads(request.payload["messages"][0]["content"]) == {
+            "tool": "fetch", "args": ["x"]
+        }
+
     @pytest.mark.asyncio
     async def test_extracts_tool_call_from_text(self) -> None:
         client = _make_client("prompt")

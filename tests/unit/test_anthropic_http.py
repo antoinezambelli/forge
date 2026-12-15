@@ -131,7 +131,7 @@ async def test_native_parallel_retry_groups_only_generated_results(fault):
                 "type": "tool_use",
                 "id": f"backend_{i}",
                 "name": "ghost" if fault == "unknown_tool" else "search",
-                "input": {} if fault == "unknown_tool" else [],
+                "input": {"q": "keep"} if i == 0 else [],
             }
             for i in range(2)
         ] if len(requests) == 1 else [
@@ -155,6 +155,7 @@ async def test_native_parallel_retry_groups_only_generated_results(fault):
     assert requests[0]["messages"] == history
     assert requests[1]["messages"][:2] == history
     rejected, correction = requests[1]["messages"][2:]
+    assert [p["input"] for p in rejected["content"]] == [{"q": "keep"}, {}]
     assert correction["role"] == "user"
     assert [p["tool_use_id"] for p in correction["content"]] == [
         p["id"] for p in rejected["content"]

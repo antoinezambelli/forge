@@ -546,7 +546,10 @@ class LlamafileClient:
         *,
         stream: bool = False,
     ) -> InferenceRequest:
-        messages = render_openai(replay_messages(state, metadata.reasoning_replay))
+        messages = render_openai(
+            replay_messages(state, metadata.reasoning_replay),
+            native_tools=self.mode == "native",
+        )
         prepared = _merge_consecutive(
             messages if self.mode == "native" else _downgrade_messages(messages)
         )

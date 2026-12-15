@@ -7,6 +7,7 @@ from copy import deepcopy
 from typing import Any
 from forge.core.messages import (
     ConversationState,
+    InvalidArguments,
     RichMessage,
     MessageRole,
     TextPart,
@@ -40,6 +41,13 @@ def argument_value(part: ToolCallPart) -> Any:
         if isinstance(part.arguments, ValidArguments)
         else part.arguments.received
     )
+
+
+def _native_history_arguments(part: ToolCallPart) -> Any:
+    # Strict templates require an object even for calls Forge rejected.
+    if isinstance(part.arguments, InvalidArguments) and part.arguments.rejected_by_forge:
+        return {}
+    return argument_value(part)
 
 
 def text_parts(content: Any) -> tuple[list[TextPart], str]:
@@ -209,7 +217,9 @@ def render_text(parts: list[TextPart], shape: str):
     return "\n".join(p.text for p in parts)
 
 
-def render_openai(messages: list[RichMessage], *, ollama: bool = False) -> list[dict]:
+def render_openai(
+    messages: list[RichMessage], *, ollama: bool = False, native_tools: bool = True
+) -> list[dict]:
     result = []
     names = {
         p.call_id: p.name
@@ -248,7 +258,7 @@ def render_openai(messages: list[RichMessage], *, ollama: bool = False) -> list[
                 else:
                     item[key] = part.text
             elif isinstance(part, ToolCallPart):
-                value = argument_value(part)
+                value = _native_history_arguments(part) if native_tools else argument_value(part)
                 call = {
                     **deepcopy(part.extra_fields),
                     "function": {
@@ -339,7 +349,7 @@ def render_anthropic(
                         "type": "tool_use",
                         "id": part.call_id,
                         "name": part.name,
-                        "input": deepcopy(argument_value(part)),
+                        "input": deepcopy(_native_history_arguments(part)),
                     }
                 )
                 pending.append(part.call_id)
