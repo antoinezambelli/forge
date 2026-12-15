@@ -1,10 +1,10 @@
 # ADR-017: Reasoning replay is a bounded policy, default `none`
 
-**Status:** accepted (unreleased)
+**Status:** accepted; Proxy response contract revised for 0.12.0
 
 ## Context
 
-Reasoning-capable backends (Ministral Reasoning, Qwen3 thinking, gemma 4, …) return hidden reasoning alongside tool calls. forge captures that reasoning for observability (`MessageType.REASONING`), and historically re-serialized **all** of it into backend-facing history on every later turn — unbounded accumulation, with no way to turn it off.
+Reasoning-capable backends can return reasoning alongside tool calls. Before the replay policy, Forge captured that reasoning for observability and re-serialized it into backend-facing history on every later turn, with no way to turn it off.
 
 Two problems motivated bounding this:
 
@@ -17,13 +17,21 @@ A serializer reality check sharpened the question: even the legacy behavior was 
 
 One knob, `reasoning_replay ∈ {"full", "keep-last", "none"}`, shared by `WorkflowRunner` and the proxy (`--reasoning-replay`), **default `"none"`**.
 
-- **`none` (default)** — captured reasoning never enters backend-facing history.
-- **`keep-last`** — only the most recent captured reasoning block is replayed.
-- **`full`** — legacy behavior; every captured reasoning block is replayed. Pre-knob forge ≡ `full`.
+- **`none` (default)** — omit reasoning from backend history and Proxy replies.
+- **`keep-last`** — replay every reasoning part in the last reasoning-bearing assistant message.
+- **`full`** — replay all eligible reasoning in history.
 
-The policy affects **backend-facing serialization only**. Reasoning is still captured, still surfaces in `on_message` and internal history, and still lands in eval transcripts — observability is unchanged.
+The policy controls rendering, not capture: canonical history and Runner callbacks retain
+`ReasoningPart` values. The Proxy can only replay history supplied by its caller
+and the current request's internal attempts.
 
-Proxy response shaping follows the policy: under `keep-last` current reasoning is exposed as `reasoning_content` (so clients that preserve reasoning fields can replay just the latest block); under `full` it rides assistant `content`; under `none` it is omitted. Anthropic-protocol responses emit reasoning text only under `full`; forge does not synthesize signed Anthropic thinking blocks.
+Under both enabled policies, expose current reasoning separately from visible text
+for tool calls, plain chat and `respond()`, buffered or streamed. Chat Completions
+callers receive readable reasoning in `reasoning_content`, without signatures.
+Messages callers receive native `thinking` blocks in order with their original
+fields and signatures, even when the text is empty. Omit OpenAI-origin reasoning
+on Anthropic output rather than fabricate thinking blocks. The exhausted-retry
+text fallback is unchanged.
 
 ## Evidence
 
@@ -39,14 +47,10 @@ Full per-config tables: [results/raw/reasoning-replay.md](../results/raw/reasoni
 
 ## Consequences
 
-- **Behavioral change for reasoning-capable backends.** Upgraders who want the old behavior pin `--reasoning-replay full` (proxy) or `WorkflowRunner(reasoning_replay="full")`. For non-reasoning/instruct models the knob is inert and nothing changes.
+- **Breaking Proxy response change.** Previously `full` folded reasoning into visible text. A caller replaying that text could no longer distinguish it from the answer or remove it independently. The new shape retains that distinction. No mode restores the folded format.
 - **Token savings by default.** Backend-facing history stops accumulating reasoning; `full` remains the cost wildcard (context grows with run length).
 - **Eval surface.** `reasoning_replay` is part of the eval resume key and a first-class report/dashboard dimension; rows predating the knob count as `full` (that is what they ran).
-- **Claude tool-call reasoning follows the common policy.** Future Anthropic
-  tool-call responses capture plaintext thinking through
-  `ToolCall.reasoning`, so `none`, `keep-last`, and `full` apply through the
-  existing serializer. Historical published rows are unchanged. Forge still
-  does not preserve or synthesize signed native Anthropic thinking blocks.
+- **Protocol limitations.** `redacted_thinking` remains unsupported. A backend may reject a signed block if the caller cannot reproduce its preceding history (for example after an internal retry). Surface the error; do not silently change the replay policy.
 
 ## Alternatives considered
 

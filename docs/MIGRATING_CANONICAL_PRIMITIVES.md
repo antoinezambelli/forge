@@ -9,7 +9,7 @@ review the [behavior notes](#behavior-notes-including-proxy-users) below.
 
 | How you use Forge | Migration |
 |---|---|
-| Standalone or Python-hosted Proxy, using its HTTP endpoints | No CLI/configuration or client-code migration for ordinary supported requests. Review the behavior notes below. |
+| Standalone or Python-hosted Proxy, using its HTTP endpoints | No setup changes. If you enable reasoning replay, see the [Proxy response changes](#proxy-reasoning-responses-after-011x). |
 | WorkflowRunner | Update tool registration. Also update callbacks or saved-history code if it accesses the old message types. |
 | Guardrails in your own loop | Supply RichMessage replies and use the new tool-call accessors. Your loop still owns execution and history. |
 | Direct clients, custom client adapters, shared inference, or custom compaction | Update the low-level Python contracts described below. |
@@ -253,6 +253,16 @@ Additional public contracts:
 Removed top-level legacy types are Message, MessageMeta, MessageType,
 ToolCallInfo, ToolCall, TextResponse, LLMResponse, ToolSpec, and ToolDef.
 There is no legacy-input adapter or fallback object model.
+
+## Proxy reasoning responses after 0.11.x
+
+With `full`, clients that previously read reasoning from assistant text must
+now read the separate reasoning channel. Both `full` and `keep-last` expose
+available reasoning on successful replies, including plain chat and
+`respond()`. Keep OpenAI-compatible `reasoning_content` or native Anthropic
+`thinking` blocks with the assistant message when resending history. Don't
+append them to visible text. No change is needed for the default `none`.
+See the [Proxy guide](USER_GUIDE.md) for streaming and protocol limitations.
 
 ## Behavior notes, including Proxy users
 
