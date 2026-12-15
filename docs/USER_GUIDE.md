@@ -113,6 +113,10 @@ and answers produced via `respond()`. Exhausted retries still return the text
 fallback. The Proxy does not store your conversation between requests: include
 the returned reasoning in the history you send back if you want it replayed.
 
+In llama.cpp/llamafile prompt mode, both WorkflowRunner and Proxy convert
+historical tool calls to JSON text but keep the selected reasoning in separate
+fields. The backend's chat template decides whether to use those fields.
+
 **Upgrading from 0.11.x:** `full` no longer puts reasoning in visible text.
 For Chat Completions, read `message.reasoning_content` (or
 `delta.reasoning_content` for streams), not `content`. For Messages, preserve

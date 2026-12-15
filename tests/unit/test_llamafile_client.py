@@ -574,6 +574,41 @@ class TestLlamafileNativeSend:
 
 
 class TestLlamafilePromptSend:
+    @pytest.mark.parametrize(
+        "policy, expected",
+        [
+            ("none", [{}, {}]),
+            ("keep-last", [{}, {"reasoning_content": "last", "reasoning_text": ""}]),
+            ("full", [{"reasoning": "first"}, {"reasoning_content": "last", "reasoning_text": ""}]),
+        ],
+    )
+    def test_prompt_tool_history_keeps_selected_reasoning_separate(self, policy, expected):
+        from copy import deepcopy
+        from forge.clients.base import RequestMetadata
+        from forge.core.codecs import openai_state
+
+        history = [{"role": "user", "content": "Compare prices"}]
+        for part, fields in [
+            ("X", {"reasoning": "first"}),
+            ("Y", {"reasoning_content": "last", "reasoning_text": ""}),
+        ]:
+            function = {"name": "get_pricing", "arguments": json.dumps({"part": part})}
+            history.append(
+                {"role": "assistant", "tool_calls": [{"id": part, "function": function}], **fields}
+            )
+            history.append({"role": "tool", "tool_call_id": part, "content": "price"})
+        state = openai_state(history)
+        before = deepcopy(state)
+        request = _make_client("prompt").render_request(
+            state, [_make_spec()], RequestMetadata(reasoning_replay=policy)
+        )
+        messages = request.payload["messages"]
+        assert [m["role"] for m in messages] == ["user", "assistant", "user", "assistant", "user"]
+        for message, part, fields in zip(messages[1::2], ("X", "Y"), expected, strict=True):
+            assert json.loads(message["content"]) == {"tool": "get_pricing", "args": {"part": part}}
+            assert {k: v for k, v in message.items() if k not in ("role", "content")} == fields
+        assert state == before
+
     def test_rejected_arguments_remain_visible_in_prompt_history(self) -> None:
         from forge.clients.base import RequestMetadata
         from forge.core.messages import ConversationState, InvalidArguments, ToolCallPart

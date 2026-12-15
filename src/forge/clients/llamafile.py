@@ -320,12 +320,11 @@ def _downgrade_messages(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
                 if isinstance(args, str):
                     args = json.loads(args)
                 parts.append(json.dumps({"tool": tc["name"], "args": args}))
-            result.append(
-                {
-                    "role": m["role"],
-                    "content": "\n".join(parts),
-                }
-            )
+            downgraded = {"role": m["role"], "content": "\n".join(parts)}
+            if m["role"] == "assistant":
+                # Replay already selected these fields; only the calls become text.
+                downgraded.update({key: m[key] for key in REASONING_MESSAGE_FIELDS if key in m})
+            result.append(downgraded)
         else:
             result.append(m)
     return result

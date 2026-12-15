@@ -264,6 +264,11 @@ available reasoning on successful replies, including plain chat and
 append them to visible text. No change is needed for the default `none`.
 See the [Proxy guide](USER_GUIDE.md) for streaming and protocol limitations.
 
+In llama.cpp/llamafile prompt mode, WorkflowRunner and Proxy previously dropped
+reasoning when converting past tool calls to text. With `keep-last` or `full`,
+they now send the selected reasoning alongside that text, so templates that
+use it may produce different prompts.
+
 ## Behavior notes, including Proxy users
 
 The aim is to preserve supported conversation content through validation and
