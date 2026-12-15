@@ -11,7 +11,7 @@ from forge.core.messages import (
     ReasoningPart,
     ToolCallPart,
 )
-from forge.core.codecs import anthropic_state, argument_value
+from forge.core.codecs import anthropic_state, anthropic_thinking_block, argument_value
 from forge.core.workflow import ToolDefinition
 from forge.core.reasoning import (
     DEFAULT_REASONING_REPLAY,
@@ -141,10 +141,11 @@ def reply_to_anthropic(
     response = text_response_to_anthropic("", model, usage)
     blocks = []
     for part in reply.parts:
-        if isinstance(part, TextPart) and part.text:
+        if isinstance(part, TextPart):
             blocks.append({"type": "text", "text": part.text})
-        elif isinstance(part, ReasoningPart) and mode == "full" and part.text:
-            blocks.append({"type": "text", "text": part.text})
+        elif isinstance(part, ReasoningPart) and mode != "none":
+            if block := anthropic_thinking_block(part):
+                blocks.append(block)
         elif isinstance(part, ToolCallPart):
             blocks.append(
                 {
@@ -154,9 +155,13 @@ def reply_to_anthropic(
                     "input": argument_value(part),
                 }
             )
-    response["content"] = blocks
     if reply.tool_calls:
         response["stop_reason"] = "tool_use"
+        blocks = [b for b in blocks if b["type"] != "text" or b["text"]]
+    elif all(b["type"] == "text" for b in blocks):
+        # Plain chat and respond() historically return a single, possibly empty text block.
+        blocks = [{"type": "text", "text": "\n".join(b["text"] for b in blocks)}]
+    response["content"] = blocks
     return response
 
 
@@ -184,20 +189,24 @@ def reply_to_anthropic_sse(
     for i, block in enumerate(response["content"]):
         if block["type"] == "text":
             start = {"type": "text", "text": ""}
-            delta = {"type": "text_delta", "text": block["text"]}
+            deltas = [{"type": "text_delta", "text": block["text"]}]
+        elif block["type"] == "thinking":
+            start = {**block, "thinking": ""}
+            signature = start.pop("signature", None)
+            deltas = [{"type": "thinking_delta", "thinking": block["thinking"]}]
+            if signature is not None:
+                deltas.append({"type": "signature_delta", "signature": signature})
         else:
             start = {**block, "input": {}}
-            delta = {
-                "type": "input_json_delta",
-                "partial_json": json.dumps(block["input"]),
-            }
-        events.extend(
-            [
-                {"type": "content_block_start", "index": i, "content_block": start},
-                {"type": "content_block_delta", "index": i, "delta": delta},
-                {"type": "content_block_stop", "index": i},
+            deltas = [
+                {"type": "input_json_delta", "partial_json": json.dumps(block["input"])}
             ]
+        events.append({"type": "content_block_start", "index": i, "content_block": start})
+        events.extend(
+            {"type": "content_block_delta", "index": i, "delta": delta}
+            for delta in deltas
         )
+        events.append({"type": "content_block_stop", "index": i})
     events.extend(
         [
             {

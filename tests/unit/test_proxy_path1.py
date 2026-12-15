@@ -222,6 +222,42 @@ class TestCacheControlSurvivesWire:
 
 class TestAnthropicReasoningProxyParity:
     @pytest.mark.asyncio
+    async def test_signed_thinking_round_trips_through_tool_result(self):
+        client = AnthropicClient(model="claude-test", api_key="dummy")
+        blocks = [
+            {"type": "thinking", "thinking": "", "signature": "first", "source": "gateway"},
+            {"type": "text", "text": "Searching."},
+            {"type": "thinking", "thinking": "plan", "signature": "second"},
+        ]
+        reply = _stub_tool_response(q="forge")
+        reply["content"][:0] = blocks
+        calls = _mock_anthropic_http(client, [reply, _stub_tool_response(q="next")])
+        body = {
+            "model": "claude-test",
+            "messages": [{"role": "user", "content": "search"}],
+            "tools": [{"name": "search", "description": "Search", "input_schema": {}}],
+        }
+
+        async def send():
+            return await handle_chat_completions(
+                body, client, ContextManager(strategy=NoCompact(), budget_tokens=None),
+                client_adapter=ClientAdapter.ANTHROPIC, protocol="anthropic",
+                backend_protocol="anthropic", reasoning_replay="keep-last",
+            )
+
+        content = (await send())["content"]
+        assert content[:-1] == blocks
+        assert content[-1]["type"] == "tool_use"
+        result = {"type": "tool_result", "tool_use_id": content[-1]["id"], "content": "found"}
+        body["messages"].extend([
+            {"role": "assistant", "content": content},
+            {"role": "user", "content": [result]},
+        ])
+        await send()
+        assert calls[1]["messages"][-2:] == body["messages"][-2:]
+        await client._http.aclose()
+
+    @pytest.mark.asyncio
     @pytest.mark.parametrize("stream", [False, True])
     async def test_openai_client_receives_keep_last_reasoning(self, stream) -> None:
         client = AnthropicClient(model="claude-test", api_key="dummy")

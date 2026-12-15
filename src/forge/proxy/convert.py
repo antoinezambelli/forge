@@ -129,9 +129,14 @@ def reply_to_openai(
 ) -> dict:
     mode = validate_reasoning_replay(reasoning_replay)
     text = "\n".join(p.text for p in reply.parts if isinstance(p, TextPart))
-    reasoning = "\n".join(p.text for p in reply.parts if isinstance(p, ReasoningPart))
     response = text_response_to_openai(text, model, usage)
     message = response["choices"][0]["message"]
+    if mode != "none":
+        reasoning = "\n".join(
+            p.text for p in reply.parts if isinstance(p, ReasoningPart) and p.text
+        )
+        if reasoning:
+            message["reasoning_content"] = reasoning
     calls = reply.tool_calls
     if calls:
         message["content"] = text or None
@@ -147,10 +152,6 @@ def reply_to_openai(
             for p in calls
         ]
         response["choices"][0]["finish_reason"] = "tool_calls"
-        if reasoning and mode == "full":
-            message["content"] = "\n".join(filter(None, [reasoning, text]))
-        elif reasoning and mode == "keep-last":
-            message["reasoning_content"] = reasoning
     return response
 
 
@@ -166,7 +167,7 @@ def reply_to_sse_events(
     events = []
     base = {k: response[k] for k in ("id", "model")}
     base["object"] = "chat.completion.chunk"
-    if message.get("content") or message.get("reasoning_content"):
+    if message["content"] is not None or message.get("reasoning_content"):
         delta = {
             k: v
             for k, v in message.items()

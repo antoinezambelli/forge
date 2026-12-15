@@ -303,6 +303,13 @@ def render_openai(
     return result
 
 
+def anthropic_thinking_block(part: ReasoningPart) -> dict | None:
+    """Only native thinking blocks can be replayed on the Anthropic wire."""
+    if part.field_name is not None:
+        return None
+    return {**deepcopy(part.extra_fields), "type": "thinking", "thinking": part.text}
+
+
 def render_anthropic(
     messages: list[RichMessage], *, merge_consecutive: bool = False
 ) -> tuple[Any, list[dict]]:
@@ -332,16 +339,8 @@ def render_anthropic(
                     {**deepcopy(part.extra_fields), "type": "text", "text": part.text}
                 )
             elif isinstance(part, ReasoningPart):
-                if part.field_name is not None:
-                    # OpenAI reasoning has no signed native thinking-block form.
-                    continue
-                blocks.append(
-                    {
-                        **deepcopy(part.extra_fields),
-                        "type": "thinking",
-                        "thinking": part.text,
-                    }
-                )
+                if block := anthropic_thinking_block(part):
+                    blocks.append(block)
             elif isinstance(part, ToolCallPart):
                 blocks.append(
                     {

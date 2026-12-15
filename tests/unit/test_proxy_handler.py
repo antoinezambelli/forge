@@ -16,6 +16,7 @@ from forge.clients.ollama import OllamaClient
 from forge.clients.vllm import VLLMClient
 from forge.context.manager import ContextManager
 from forge.context.strategies import NoCompact
+from forge.core.messages import ReasoningPart, TextPart
 from forge.clients.base import format_tool, TokenUsage
 from forge.errors import BackendDiscoveryError, BackendError, MissingModelError
 from forge.proxy.handler import (
@@ -129,6 +130,33 @@ class TestExtractToolDefinitions:
 
 
 class TestNoToolsPassthrough:
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("protocol", ["openai", "anthropic"])
+    async def test_hidden_reasoning_only_still_streams_an_empty_answer(self, protocol):
+        result = await handle_chat_completions(
+            _body(stream=True), _mock_client(assistant(ReasoningPart("hidden"))),
+            _context_manager(), client_adapter=ClientAdapter.LLAMAFILE, protocol=protocol,
+        )
+        if protocol == "openai":
+            assert result[0]["choices"][0]["delta"] == {"role": "assistant", "content": ""}
+        else:
+            assert result[2]["delta"] == {"type": "text_delta", "text": ""}
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("stream", [False, True])
+    async def test_plain_chat_preserves_reasoning_but_not_unsolicited_calls(self, stream):
+        reply = assistant(ReasoningPart("plan", field_name="reasoning"), TextPart("answer"), call())
+        result = await handle_chat_completions(
+            _body(stream=stream), _mock_client(reply), _context_manager(),
+            client_adapter=ClientAdapter.LLAMAFILE, reasoning_replay="full",
+        )
+        if stream:
+            assert len(result) == 2
+            message = result[0]["choices"][0]["delta"]
+        else:
+            message = result["choices"][0]["message"]
+        assert message == {"role": "assistant", "content": "answer", "reasoning_content": "plan"}
+
     @pytest.mark.asyncio
     async def test_text_response_passthrough(self):
         client = _mock_client(text_reply("Hello!"))
@@ -1366,10 +1394,9 @@ def test_openai_defaults_and_nested_extras():
 async def test_respond_stripping_preserves_visible_text_beside_retained_real_calls(
     protocol, stream, mixed
 ):
-    from forge.core.messages import TextPart
-
     client = _mock_client(
         assistant(
+            ReasoningPart("plan", {"signature": "sig"}),
             TextPart("ordinary visible text"),
             call("respond", {"message": "final text"}),
             *([call("search", {"q": "x"})] if mixed else []),
@@ -1387,9 +1414,11 @@ async def test_respond_stripping_preserves_visible_text_beside_retained_real_cal
         client_adapter=ClientAdapter.LLAMAFILE,
         protocol=protocol,
         inject_respond_tool=True,
+        reasoning_replay="keep-last",
     )
     if protocol == "openai":
         if stream:
+            assert result[0]["choices"][0]["delta"]["reasoning_content"] == "plan"
             text = "".join(e["choices"][0]["delta"].get("content") or "" for e in result)
             names = [
                 p["function"]["name"]
@@ -1398,9 +1427,12 @@ async def test_respond_stripping_preserves_visible_text_beside_retained_real_cal
             ]
         else:
             message = result["choices"][0]["message"]
+            assert message["reasoning_content"] == "plan"
             text = message["content"]
             names = [p["function"]["name"] for p in message.get("tool_calls", [])]
     elif stream:
+        assert result[2]["delta"] == {"type": "thinking_delta", "thinking": "plan"}
+        assert result[3]["delta"] == {"type": "signature_delta", "signature": "sig"}
         text = "".join(e.get("delta", {}).get("text", "") for e in result)
         names = [
             e["content_block"]["name"]
@@ -1408,6 +1440,7 @@ async def test_respond_stripping_preserves_visible_text_beside_retained_real_cal
             if e["type"] == "content_block_start" and e["content_block"]["type"] == "tool_use"
         ]
     else:
+        assert result["content"][0] == {"type": "thinking", "thinking": "plan", "signature": "sig"}
         text = "".join(p["text"] for p in result["content"] if p["type"] == "text")
         names = [p["name"] for p in result["content"] if p["type"] == "tool_use"]
     assert text == ("ordinary visible text" if mixed else "final text")

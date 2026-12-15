@@ -1,9 +1,11 @@
 """Tests for proxy message conversion (OpenAI ↔ forge)."""
 
-from forge.core.messages import ReasoningPart
-from tests.canonical import assistant, call
-
 import json
+
+import pytest
+
+from forge.core.messages import ReasoningPart, TextPart
+from tests.canonical import assistant, call
 from forge.proxy.convert import (
     reply_to_openai,
     text_response_to_openai,
@@ -44,21 +46,15 @@ class TestToolCallsToOpenai:
         assert msg["content"] is None
         assert "reasoning_content" not in msg
 
-    def test_keep_last_reasoning_replay_exposed_as_reasoning_content(self):
+    @pytest.mark.parametrize("mode", ["keep-last", "full"])
+    def test_reasoning_stays_separate_from_visible_content(self, mode):
         result = reply_to_openai(
-            assistant(ReasoningPart("Let me think..."), call(name="search", arguments={})),
-            reasoning_replay="keep-last",
+            assistant(ReasoningPart("Let me think..."), TextPart("Searching"), call()),
+            reasoning_replay=mode,
         )
         msg = result["choices"][0]["message"]
-        assert msg["content"] is None
+        assert msg["content"] == "Searching"
         assert msg["reasoning_content"] == "Let me think..."
-
-    def test_full_reasoning_replay_exposes_reasoning_in_content(self):
-        result = reply_to_openai(
-            assistant(ReasoningPart("Let me think..."), call(name="search", arguments={})),
-            reasoning_replay="full",
-        )
-        assert result["choices"][0]["message"]["content"] == "Let me think..."
 
     def test_none_reasoning_replay_omits_reasoning(self):
         result = reply_to_openai(
@@ -113,20 +109,15 @@ class TestToolCallsToSseEvents:
         assert len(events) == 2
         assert "tool_calls" in events[0]["choices"][0]["delta"]
 
-    def test_keep_last_reasoning_replay_streams_reasoning_content_delta(self):
+    @pytest.mark.parametrize("mode", ["keep-last", "full"])
+    def test_streams_reasoning_content_delta(self, mode):
         events = reply_to_sse_events(
             assistant(ReasoningPart("Thinking..."), call(name="search", arguments={})),
-            reasoning_replay="keep-last",
+            reasoning_replay=mode,
         )
         assert len(events) == 3
         assert events[0]["choices"][0]["delta"]["reasoning_content"] == "Thinking..."
-
-    def test_full_reasoning_replay_streams_content_delta(self):
-        events = reply_to_sse_events(
-            assistant(ReasoningPart("Thinking..."), call(name="search", arguments={})),
-            reasoning_replay="full",
-        )
-        assert events[0]["choices"][0]["delta"]["content"] == "Thinking..."
+        assert events[0]["choices"][0]["delta"]["content"] is None
 
     def test_none_reasoning_replay_omits_stream_reasoning_delta(self):
         events = reply_to_sse_events(
