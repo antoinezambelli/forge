@@ -117,7 +117,7 @@ In llama.cpp/llamafile prompt mode, both WorkflowRunner and Proxy convert
 historical tool calls to JSON text but keep the selected reasoning in separate
 fields. The backend's chat template decides whether to use those fields.
 
-**Upgrading from 0.11.x:** `full` no longer puts reasoning in visible text.
+**New in 0.11.2:** `full` no longer puts reasoning in visible text.
 For Chat Completions, read `message.reasoning_content` (or
 `delta.reasoning_content` for streams), not `content`. For Messages, preserve
 native `thinking` blocks in order, including signatures even when the thinking

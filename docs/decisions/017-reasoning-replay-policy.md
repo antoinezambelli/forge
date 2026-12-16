@@ -1,6 +1,6 @@
 # ADR-017: Reasoning replay is a bounded policy, default `none`
 
-**Status:** accepted; Proxy response contract revised for 0.12.0
+**Status:** accepted; Proxy response contract revised for 0.11.2
 
 ## Context
 

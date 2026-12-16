@@ -2,6 +2,28 @@
 
 All notable changes to forge are documented here.
 
+## [0.11.2] — 2026-12-16
+
+### Reasoning replay consistency
+
+Forge now keeps reasoning separate from visible assistant text throughout
+the inference pipeline. This brings Proxy and WorkflowRunner into closer
+alignment and preserves the distinction between what a model reasons about
+and what it actually says.
+
+- Proxy returns supported reasoning through dedicated reasoning fields or
+  thinking blocks under `keep-last` and `full`.
+- Prompt mode now preserves selected reasoning when replaying historical
+  tool calls.
+- The default replay policy (`none`) is unchanged.
+
+Internal evaluations showed improved performance in prompt mode, with no
+material change observed in native mode.
+
+No Python API, CLI or configuration changes are required. Custom integrations
+that consume reasoning directly should review the
+[response format notes](https://github.com/antoinezambelli/forge/blob/v0.11.2/docs/MIGRATING_CANONICAL_PRIMITIVES.md#proxy-reasoning-responses-in-0112).
+
 ## [0.11.1] — 2026-12-13
 
 ### Fixed
