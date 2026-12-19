@@ -27,7 +27,7 @@ from forge.core.reasoning import (
     validate_reasoning_replay,
 )
 from forge.core.workflow import ToolDefinition
-from forge.core.messages import ConversationState, RichMessage, ToolCallPart, TextPart
+from forge.core.messages import ConversationState, ReasoningPart, RichMessage, ToolCallPart, TextPart
 from forge.errors import (
     BackendDiscoveryError,
     BackendError,
@@ -445,13 +445,10 @@ async def handle_chat_completions(
         _sync_token_count(usage, context_manager)
         request_facts.usage = usage
         request_facts.completed = True
-        text = "\n".join(p.text for p in response.parts if isinstance(p, TextPart))
-        return _emit_text(
-            text,
-            model_name,
-            protocol,
-            is_stream,
-            usage=usage,
+        # A plain chat may include reasoning, but never expose unsolicited calls.
+        parts = [p for p in response.parts if isinstance(p, (TextPart, ReasoningPart))]
+        return _emit_reply(
+            RichMessage(response.role, parts), model_name, protocol, is_stream, usage, reasoning_replay
         )
 
     # Set up guardrails
@@ -498,40 +495,26 @@ async def handle_chat_completions(
     request_facts.usage = usage
     request_facts.completed = True
 
-    # Strip respond() calls — convert to plain text for the client.
-    # If the model called respond(message="..."), the client sees a
-    # normal text response (stop_reason/finish_reason indicates "stop"),
-    # not a tool call.
-    respond_calls = [tc for tc in tool_calls if tc.name == RESPOND_TOOL_NAME]
-    other_calls = [tc for tc in tool_calls if tc.name != RESPOND_TOOL_NAME]
-
-    if respond_calls and not other_calls:
-        # Pure respond — convert to text
-        text = respond_calls[0].arguments.value.get("message", "")
+    if any(tc.name != RESPOND_TOOL_NAME for tc in tool_calls):
+        parts = [
+            p for p in reply.parts
+            if not isinstance(p, ToolCallPart) or p.name != RESPOND_TOOL_NAME
+        ]
+    elif tool_calls:
+        # Replace the first respond() in place; only its message is visible text.
         logger.info("Stripping respond() call, returning as text")
-        return _emit_text(text, model_name, protocol, is_stream, usage=usage)
+        first = tool_calls[0]
+        answer = TextPart(first.arguments.value.get("message", ""))
+        parts = [
+            answer if p is first else p for p in reply.parts
+            if p is first or isinstance(p, ReasoningPart)
+        ]
+    else:
+        return _emit_text("", model_name, protocol, is_stream, usage=usage)
 
-    if other_calls:
-        # Real tool calls (possibly mixed with respond) — return the
-        # real tool calls only, drop respond.
-        return _emit_tool_calls(
-            RichMessage(
-                reply.role,
-                [
-                    p
-                    for p in reply.parts
-                    if not isinstance(p, ToolCallPart) or p.name != RESPOND_TOOL_NAME
-                ],
-            ),
-            model_name,
-            protocol,
-            is_stream,
-            usage=usage,
-            reasoning_replay=reasoning_replay,
-        )
-
-    # Shouldn't happen, but handle empty tool_calls gracefully
-    return _emit_text("", model_name, protocol, is_stream, usage=usage)
+    return _emit_reply(
+        RichMessage(reply.role, parts), model_name, protocol, is_stream, usage, reasoning_replay
+    )
 
 
 def _emit_text(
@@ -551,7 +534,7 @@ def _emit_text(
     return text_response_to_openai(text, model=model, usage=usage)
 
 
-def _emit_tool_calls(
+def _emit_reply(
     reply: RichMessage,
     model: str,
     protocol: str,
@@ -559,7 +542,7 @@ def _emit_tool_calls(
     usage: Any | None = None,
     reasoning_replay: ReasoningReplay = DEFAULT_REASONING_REPLAY,
 ) -> dict[str, Any] | list[dict[str, Any]]:
-    """Protocol-aware tool-call response emitter."""
+    """Render a successful reply without flattening its reasoning into text."""
     if protocol == "anthropic":
         if is_stream:
             return reply_to_anthropic_sse(

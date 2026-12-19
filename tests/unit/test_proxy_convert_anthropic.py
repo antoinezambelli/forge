@@ -181,13 +181,12 @@ class TestToolCallsToAnthropic:
         text_blocks = [b for b in result["content"] if b["type"] == "text"]
         assert text_blocks == []
 
-    def test_full_reasoning_replay_emits_reasoning_as_text_block(self):
+    def test_foreign_reasoning_is_not_repackaged_as_thinking_or_text(self):
         result = reply_to_anthropic(
-            assistant(ReasoningPart("Let me search."), call(name="search", arguments={"q": "x"})),
+            assistant(ReasoningPart("Let me search.", field_name="reasoning_content"), call()),
             reasoning_replay="full",
         )
-        text_blocks = [b for b in result["content"] if b["type"] == "text"]
-        assert text_blocks and text_blocks[0]["text"] == "Let me search."
+        assert [b["type"] for b in result["content"]] == ["tool_use"]
 
     def test_multiple_tool_calls(self):
         result = reply_to_anthropic(
@@ -230,22 +229,25 @@ class TestToolCallsToAnthropicSSE:
         starts = [e for e in events if e["type"] == "content_block_start"]
         assert starts[0]["content_block"]["type"] == "tool_use"
 
-    def test_full_reasoning_replay_streams_text_block_before_tool_use(self):
+    def test_thinking_deltas_preserve_empty_signed_and_unsigned_blocks(self):
         events = reply_to_anthropic_sse(
-            assistant(ReasoningPart("Hmm."), call(name="search", arguments={"q": "x"})),
+            assistant(
+                ReasoningPart("", {"signature": "sig", "source": "gateway"}),
+                ReasoningPart("Hmm."),
+                call(),
+            ),
             reasoning_replay="full",
         )
-        starts = [e for e in events if e["type"] == "content_block_start"]
-        assert starts[0]["content_block"]["type"] == "text"
-        assert starts[1]["content_block"]["type"] == "tool_use"
-        text_delta = next(
-            (
-                e
-                for e in events
-                if e["type"] == "content_block_delta" and e["delta"]["type"] == "text_delta"
-            )
-        )
-        assert text_delta["delta"]["text"] == "Hmm."
+        starts = [e["content_block"] for e in events if e["type"] == "content_block_start"]
+        assert starts[0] == {"type": "thinking", "thinking": "", "source": "gateway"}
+        assert starts[1] == {"type": "thinking", "thinking": ""}
+        assert starts[2]["type"] == "tool_use"
+        assert [(e["index"], e["delta"]) for e in events
+                if e["type"] == "content_block_delta" and e["index"] < 2] == [
+            (0, {"type": "thinking_delta", "thinking": ""}),
+            (0, {"type": "signature_delta", "signature": "sig"}),
+            (1, {"type": "thinking_delta", "thinking": "Hmm."}),
+        ]
 
     def test_input_json_delta_is_parseable(self):
         events = reply_to_anthropic_sse(assistant(call(name="x", arguments={"a": 1, "b": "two"})))

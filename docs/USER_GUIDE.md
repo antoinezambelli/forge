@@ -99,11 +99,40 @@ request-routed backend identity, not a fabricated Forge alias.
 
 **Function-calling capability.** `--backend-capability native` (default) uses the backend's chat-template tool-calling and is the smoother default for Claude Code's heavy multi-turn tool use. `--backend-capability prompt` injects the tool surface into the prompt for llama.cpp/llamafile backends without a tool-calling template; whether a model stays coherent across multi-turn tool results in prompt mode varies by model — and tends to degrade on more complex, multi-step interactions — so prefer native whenever the backend supports it. The capability is declared at startup and frozen.
 
-**Reasoning replay.** Reasoning-capable backends may return hidden reasoning alongside tool calls. Forge captures that reasoning for observability, then controls how much is replayed to the backend on later turns with `--reasoning-replay {full,keep-last,none}`. The default is `none`: captured reasoning stays out of backend-facing history, avoiding those repeated input tokens. Replay benefits are model-dependent; see the [reasoning-replay results](results/raw/reasoning-replay.md). `keep-last` replays all reasoning in the last reasoning-bearing assistant turn. `full` replays all eligible reasoning. In OpenAI-compatible proxy responses, `keep-last` exposes current reasoning as `reasoning_content` instead of normal assistant `content` so clients can preserve it without turning it into plain text; under the default `none`, proxy responses omit captured reasoning. Anthropic proxy responses only emit reasoning text under `full`; Forge does not synthesize signed Anthropic thinking blocks, so default Anthropic proxy responses do not expose replayable reasoning. See [ADR-017](decisions/017-reasoning-replay-policy.md) for the policy design and the earlier survey behind the default.
+**Reasoning replay.** `--reasoning-replay {full,keep-last,none}` controls both
+the reasoning the Proxy returns to you and the history it sends to the backend.
 
-For an Anthropic-shaped backend, OpenAI-format reasoning (including reasoning
+| Policy | Current reply | Reasoning replayed from supplied history |
+|---|---|---|
+| `none` (default) | Omitted | None |
+| `keep-last` | Separate reasoning channel | All reasoning in the latest reasoning-bearing assistant message |
+| `full` | Separate reasoning channel | All eligible reasoning |
+
+For both buffered and streamed replies, this applies to tool calls, plain chat
+and answers produced via `respond()`. Exhausted retries still return the text
+fallback. The Proxy does not store your conversation between requests: include
+the returned reasoning in the history you send back if you want it replayed.
+
+In llama.cpp/llamafile prompt mode, both WorkflowRunner and Proxy convert
+historical tool calls to JSON text but keep the selected reasoning in separate
+fields. The backend's chat template decides whether to use those fields.
+
+**New in 0.11.2:** `full` no longer puts reasoning in visible text.
+For Chat Completions, read `message.reasoning_content` (or
+`delta.reasoning_content` for streams), not `content`. For Messages, preserve
+native `thinking` blocks in order, including signatures even when the thinking
+text is empty. In streams, collect `thinking_delta` and `signature_delta` events
+by block index. Keep visible text separate from reasoning.
+
+The Proxy does not support `redacted_thinking`. Backends that bind signatures
+to earlier messages may reject replay if the history differs, for example
+after a Proxy retry that the caller never saw. Forge reports the backend
+error rather than changing your replay setting. See [ADR-017](decisions/017-reasoning-replay-policy.md)
+and the [model-dependent replay results](results/raw/reasoning-replay.md).
+
+For an Anthropic-shaped caller or backend, OpenAI-format reasoning (including reasoning
 extracted from inline thinking tags) stays in canonical history but is omitted
-from the outgoing request, even under `full`: Forge cannot turn it into signed
+from the outgoing message, even under `full`: Forge cannot turn it into signed
 Anthropic thinking and does not substitute ordinary assistant text. Native
 Anthropic thinking blocks retain their existing fields/signatures when selected
 for replay. In the other direction, the OpenAI-compatible renderer carries the
