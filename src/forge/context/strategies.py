@@ -123,11 +123,14 @@ class TieredCompact(CompactStrategy):
 
     Phase priority (cut first -> preserve longest):
     1. Nudges/retries dropped, tool_results truncated to first ~200 chars
-    2. Tool_results dropped entirely — reasoning and text_response preserved
-    3. Reasoning and text_response dropped — only tool_call skeleton remains
+    2. Tool_result text dropped, replaced by a one-line stub so every retained
+       call still has its answer — reasoning and text_response preserved
+    3. Reasoning and text_response dropped — only the tool_call skeleton and
+       its stub results remain
     """
 
     TRUNCATE_CHARS = 200
+    DROPPED_RESULT_STUB = "[tool result dropped to save context]"
 
     def __init__(
         self,
@@ -267,12 +270,16 @@ class TieredCompact(CompactStrategy):
             }
             parts = []
             for part in message.parts:
-                if correction and isinstance(part, (TextPart, ToolResultPart)):
-                    continue
                 if isinstance(part, ToolResultPart):
-                    if phase >= 2:
+                    # A dropped result leaves its ToolCallPart on the wire, so the
+                    # call keeps a stub answer instead of none at all.
+                    if correction or phase >= 2:
+                        if message.role != MessageRole.ASSISTANT:
+                            parts.append(self._stub_result(part))
                         continue
                     part = self._truncate_result(part)
+                elif correction and isinstance(part, TextPart):
+                    continue
                 if (phase >= 3 and message.role == MessageRole.ASSISTANT
                         and isinstance(part, (ReasoningPart, TextPart))):
                     continue
@@ -282,6 +289,14 @@ class TieredCompact(CompactStrategy):
             elif parts:
                 messages.append(replace(message, parts=parts))
         return ConversationState(messages)
+
+    def _stub_result(self, result: ToolResultPart) -> ToolResultPart:
+        """Replace a dropped result with a one-line stub that keeps its call id."""
+        return replace(
+            result,
+            content=[TextPart(self.DROPPED_RESULT_STUB)],
+            content_shape="string",
+        )
 
     def _truncate_result(self, result: ToolResultPart) -> ToolResultPart:
         chars = sum(len(block.text) for block in result.content)
