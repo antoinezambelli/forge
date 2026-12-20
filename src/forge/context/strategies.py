@@ -122,15 +122,16 @@ class TieredCompact(CompactStrategy):
     fully preserved before older content is eligible for compaction.
 
     Phase priority (cut first -> preserve longest):
-    1. Nudges/retries dropped, tool_results truncated to first ~200 chars
-    2. Tool_result text dropped, replaced by a one-line stub so every retained
-       call still has its answer — reasoning and text_response preserved
-    3. Reasoning and text_response dropped — only the tool_call skeleton and
-       its stub results remain
+    1. Drop text nudges, stub tool corrections, and truncate other results
+       to the first 200 characters plus a notice.
+    2. Replace old results with success or error stubs, keeping assistant
+       text and reasoning.
+    3. Drop old assistant text and reasoning, keeping calls and their stubs.
     """
 
     TRUNCATE_CHARS = 200
-    DROPPED_RESULT_STUB = "[tool result dropped to save context]"
+    DROPPED_RESULT_STUB = "[tool result omitted]"
+    DROPPED_ERROR_STUB = "[tool error omitted]"
 
     def __init__(
         self,
@@ -231,21 +232,21 @@ class TieredCompact(CompactStrategy):
         # messages[0] and messages[1] are always protected
         eligible_end = self._find_eligible_end(messages.messages, self.keep_recent)
 
-        # Phase 1: Drop nudges/retries, truncate result text to 200 characters
+        # Phase 1: Drop text nudges, stub corrections, truncate other results.
         result = self._phase1(messages, eligible_end)
         if result != messages:
             tokens = estimate_content_tokens(result)
         if tokens < t2:
             return result, 1
 
-        # Phase 2: Phase 1 + drop tool_results entirely
+        # Phase 2: Stub all eligible results.
         phase2_result = self._phase2(messages, eligible_end)
         if phase2_result != result:
             tokens = estimate_content_tokens(phase2_result)
         if tokens < t3:
             return phase2_result, 2
 
-        # Phase 3: Phase 2 + drop reasoning and text_response (tool_call skeleton only)
+        # Phase 3: Also drop old assistant reasoning and text.
         return self._phase3(messages, eligible_end), 3
 
     def _phase1(self, state: ConversationState, eligible_end: int) -> ConversationState:
@@ -291,10 +292,11 @@ class TieredCompact(CompactStrategy):
         return ConversationState(messages)
 
     def _stub_result(self, result: ToolResultPart) -> ToolResultPart:
-        """Replace a dropped result with a one-line stub that keeps its call id."""
+        """Keep the outcome visible even on protocols without an error flag."""
+        text = self.DROPPED_ERROR_STUB if result.outcome == "error" else self.DROPPED_RESULT_STUB
         return replace(
             result,
-            content=[TextPart(self.DROPPED_RESULT_STUB)],
+            content=[TextPart(text)],
             content_shape="string",
         )
 

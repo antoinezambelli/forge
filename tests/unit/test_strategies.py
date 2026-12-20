@@ -321,67 +321,40 @@ class TestTieredPhase3:
 # ── TieredCompact — wire validity ───────────────────────────────
 
 
-def _call_result_pairs(steps: int, *, result_chars: int = 400) -> list[RichMessage]:
-    msgs = [_sys(), _user_input()]
-    for step in range(steps):
-        msgs.append(
-            RichMessage(
-                MessageRole.ASSISTANT,
-                [
-                    TextPart(f"step {step}"),
-                    ToolCallPart("search", ValidArguments({"q": step}), f"call_{step}"),
-                ],
-                step_index=step,
-            )
-        )
-        msgs.append(
-            RichMessage(
-                MessageRole.TOOL,
-                [ToolResultPart(f"call_{step}", [TextPart("x" * result_chars)])],
-                step_index=step,
-            )
-        )
-    return msgs
-
-
 @pytest.mark.parametrize("phase", [2, 3])
-def test_compacted_history_never_renders_a_call_without_its_result(phase):
-    """Every call that survives compaction must still be answered on the wire.
+def test_compacted_history_pairs_calls_with_distinct_results_and_errors(phase):
+    msgs = [_sys(), _user_input()]
+    for step, (outcome, purpose) in enumerate([
+        ("success", None),
+        ("error", None),
+        ("error", "prerequisite"),
+        ("success", None),
+    ]):
+        msgs.append(_tool_call(step=step))
+        result = ToolResultPart(f"call-{step}", [TextPart(f"payload {step}")], outcome)
+        msgs.append(RichMessage(MessageRole.TOOL, [result], step, purpose))
 
-    Anthropic rejects a tool_use without a tool_result and OpenAI-compatible
-    servers reject a tool_calls entry without a matching tool message.
-    """
-    msgs = _call_result_pairs(4)
-    strategy = TieredCompact(
-        keep_recent=1,
-        phase_thresholds={2: (0.0, 0.0, 1.0), 3: (0.0, 0.0, 0.0)}[phase],
-    )
-    state, reached = strategy.compact(ConversationState(msgs), budget_tokens=500)
+    strategy = _p1_p2_only(1) if phase == 2 else _all_phases(1)
+    state, reached = strategy.compact(ConversationState(msgs), BIG)
     assert reached == phase
 
-    _, anthropic = render_anthropic(state.messages)
-    uses = [
-        block["id"]
-        for message in anthropic
-        if isinstance(message.get("content"), list)
-        for block in message["content"]
-        if isinstance(block, dict) and block.get("type") == "tool_use"
+    expected = [
+        ("call-0", "[tool result omitted]"),
+        ("call-1", "[tool error omitted]"),
+        ("call-2", "[tool error omitted]"),
+        ("call-3", "payload 3"),
     ]
-    results = [
-        block["tool_use_id"]
-        for message in anthropic
-        if isinstance(message.get("content"), list)
-        for block in message["content"]
-        if isinstance(block, dict) and block.get("type") == "tool_result"
-    ]
-    assert uses
-    assert sorted(uses) == sorted(results)
-
+    ids = [call_id for call_id, _ in expected]
     openai = render_openai(state.messages)
-    call_ids = [call["id"] for message in openai for call in message.get("tool_calls", [])]
-    result_ids = [m["tool_call_id"] for m in openai if m.get("role") == "tool"]
-    assert call_ids
-    assert sorted(call_ids) == sorted(result_ids)
+    assert [c["id"] for m in openai for c in m.get("tool_calls", [])] == ids
+    assert [(m["tool_call_id"], m["content"]) for m in openai if m["role"] == "tool"] == expected
+
+    _, anthropic = render_anthropic(state.messages)
+    blocks = [b for m in anthropic if isinstance(m["content"], list) for b in m["content"]]
+    assert [b["id"] for b in blocks if b["type"] == "tool_use"] == ids
+    assert [
+        (b["tool_use_id"], b["content"]) for b in blocks if b["type"] == "tool_result"
+    ] == expected
 
 
 @pytest.mark.parametrize("strategy", [_p1_p2_only(1), _all_phases(1)])
@@ -575,7 +548,7 @@ def test_correction_parts_removed_without_losing_unrelated_parts(phase, purpose)
     ]
     stub = result.messages[2].parts[0]
     assert stub.call_id == "bad"
-    assert [b.text for b in stub.content] == [TieredCompact.DROPPED_RESULT_STUB]
+    assert [b.text for b in stub.content] == [TieredCompact.DROPPED_ERROR_STUB]
     assert result.messages[2].forge_purpose == purpose
     assert result.messages[2].extra_fields == correction.extra_fields
     assert result.messages[2].content_shape == "blocks"
@@ -586,7 +559,7 @@ def test_correction_parts_removed_without_losing_unrelated_parts(phase, purpose)
     else:
         assert result.messages[3].parts[1].call_id == "execution-error"
         assert [b.text for b in result.messages[3].parts[1].content] == [
-            TieredCompact.DROPPED_RESULT_STUB
+            TieredCompact.DROPPED_ERROR_STUB
         ]
 
 
