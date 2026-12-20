@@ -2,6 +2,19 @@
 
 All notable changes to forge are documented here.
 
+## [0.11.3] — 2026-12-19
+
+### Fixed
+
+- `TieredCompact` now keeps each tool call paired with its result when
+  compacting older WorkflowRunner history. Instead of removing the result
+  entirely, Forge preserves the call ID and uses a short placeholder that
+  distinguishes successful calls from errors. This prevents backends that
+  require paired calls and results from rejecting the compacted history.
+  Thanks to @dpgaharwal for reporting and fixing this
+  ([#180](https://github.com/antoinezambelli/forge/issues/180),
+  [#181](https://github.com/antoinezambelli/forge/pull/181)).
+
 ## [0.11.2] — 2026-12-16
 
 ### Reasoning replay consistency
