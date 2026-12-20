@@ -183,6 +183,10 @@ class TieredCompact(CompactStrategy):
             # Not enough iterations to compact anything
             return 2
 
+        if keep_recent == 0:
+            # Indexing with -0 would protect the first step and everything after it.
+            return len(messages)
+
         # Protect the last keep_recent iterations
         cutoff_step = seen_steps[-keep_recent]
         # Find the first message index with step_index >= cutoff_step

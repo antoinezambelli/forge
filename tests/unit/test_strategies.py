@@ -15,6 +15,7 @@ from forge.core.messages import (
 from forge.context.accounting import estimate_content_tokens
 from forge.context.strategies import CompactStrategy, NoCompact, SlidingWindowCompact, TieredCompact
 from forge.core.codecs import render_anthropic, render_openai
+from forge.prompts.nudges import retry_nudge
 
 
 def _sys(content="You are a helpful assistant."):
@@ -614,6 +615,22 @@ def test_variable_parallel_groups_and_retry_boundary(strategy):
         assert all(
             [b.text for b in p.content] == [TieredCompact.DROPPED_RESULT_STUB] for p in stubs
         )
+
+
+@pytest.mark.parametrize("strategy", [
+    SlidingWindowCompact(keep_recent=0, compact_threshold=0.0),
+    _all_phases(keep_recent=0),
+])
+def test_zero_keep_recent_protects_only_the_header(strategy):
+    header = [_sys(), _user_input()]
+    retry = RichMessage(
+        MessageRole.USER, [TextPart(retry_nudge(""))], step_index=0, forge_purpose="retry",
+    )
+    state = ConversationState([*header, retry])
+
+    result, _ = strategy.compact(state, BIG)
+
+    assert result.messages == header
 
 
 def test_boundary_preserves_consecutive_transition_and_cutoff_comparison():
