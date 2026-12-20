@@ -14,6 +14,7 @@ from forge.core.messages import (
 )
 from forge.context.accounting import estimate_content_tokens
 from forge.context.strategies import CompactStrategy, NoCompact, SlidingWindowCompact, TieredCompact
+from forge.core.codecs import render_anthropic, render_openai
 
 
 def _sys(content="You are a helpful assistant."):
@@ -259,8 +260,16 @@ class TestTieredPhase2:
         result, phase = _p1_p2_only().compact(ConversationState(msgs), budget_tokens=BIG)
         result = result.messages
         protected_count = len(msgs) - eligible_end
-        for msg in result[2:-protected_count]:
-            assert not any(isinstance(p, ToolResultPart) for p in msg.parts)
+        original_results = [
+            p for m in msgs[2:eligible_end] for p in m.parts if isinstance(p, ToolResultPart)
+        ]
+        stubs = [
+            p for m in result[2:-protected_count] for p in m.parts if isinstance(p, ToolResultPart)
+        ]
+        assert [p.call_id for p in stubs] == [p.call_id for p in original_results]
+        assert all(
+            [b.text for b in p.content] == [TieredCompact.DROPPED_RESULT_STUB] for p in stubs
+        )
         for part_type in (ReasoningPart, TextPart, ToolCallPart):
             original = [p for m in msgs for p in m.parts if isinstance(p, part_type)]
             compacted = [p for m in result for p in m.parts if isinstance(p, part_type)]
@@ -289,7 +298,10 @@ class TestTieredPhase3:
         result = result.messages
         protected_count = len(msgs) - eligible_end
         for msg in result[2:-protected_count]:
-            assert all(isinstance(p, ToolCallPart) for p in msg.parts)
+            assert not any(isinstance(p, (TextPart, ReasoningPart)) for p in msg.parts)
+            for part in msg.parts:
+                if isinstance(part, ToolResultPart):
+                    assert [b.text for b in part.content] == [TieredCompact.DROPPED_RESULT_STUB]
         original_calls = [p for m in msgs for p in m.parts if isinstance(p, ToolCallPart)]
         result_calls = [p for m in result for p in m.parts if isinstance(p, ToolCallPart)]
         assert result_calls == original_calls
@@ -304,6 +316,60 @@ class TestTieredPhase3:
         assert result[1] is msgs[1]
         protected_count = len(msgs) - eligible_end
         assert result[-protected_count:] == msgs[eligible_end:]
+
+
+# ── TieredCompact — wire validity ───────────────────────────────
+
+
+@pytest.mark.parametrize("phase", [2, 3])
+def test_compacted_history_pairs_calls_with_distinct_results_and_errors(phase):
+    msgs = [_sys(), _user_input()]
+    for step, (outcome, purpose) in enumerate([
+        ("success", None),
+        ("error", None),
+        ("error", "prerequisite"),
+        ("success", None),
+    ]):
+        msgs.append(_tool_call(step=step))
+        result = ToolResultPart(f"call-{step}", [TextPart(f"payload {step}")], outcome)
+        msgs.append(RichMessage(MessageRole.TOOL, [result], step, purpose))
+
+    strategy = _p1_p2_only(1) if phase == 2 else _all_phases(1)
+    state, reached = strategy.compact(ConversationState(msgs), BIG)
+    assert reached == phase
+
+    expected = [
+        ("call-0", "[tool result omitted]"),
+        ("call-1", "[tool error omitted]"),
+        ("call-2", "[tool error omitted]"),
+        ("call-3", "payload 3"),
+    ]
+    ids = [call_id for call_id, _ in expected]
+    openai = render_openai(state.messages)
+    assert [c["id"] for m in openai for c in m.get("tool_calls", [])] == ids
+    assert [(m["tool_call_id"], m["content"]) for m in openai if m["role"] == "tool"] == expected
+
+    _, anthropic = render_anthropic(state.messages)
+    blocks = [b for m in anthropic if isinstance(m["content"], list) for b in m["content"]]
+    assert [b["id"] for b in blocks if b["type"] == "tool_use"] == ids
+    assert [
+        (b["tool_use_id"], b["content"]) for b in blocks if b["type"] == "tool_result"
+    ] == expected
+
+
+@pytest.mark.parametrize("strategy", [_p1_p2_only(1), _all_phases(1)])
+def test_dropped_results_keep_their_outcome_and_extra_fields(strategy):
+    part = ToolResultPart(
+        "call_0", [TextPart("payload")], "error", "string", {"name": "search"}
+    )
+    message = RichMessage(MessageRole.TOOL, [part], 0)
+    state = ConversationState([_sys(), _user_input(), message, _tool_call(step=1)])
+    result, _ = strategy.compact(state, BIG)
+    stub = result.messages[2].parts[0]
+    assert stub.call_id == "call_0"
+    assert stub.outcome == "error"
+    assert stub.extra_fields == {"name": "search"}
+    assert stub.content_shape == "string"
 
 
 # ── TieredCompact — Progressive Escalation ──────────────────────
@@ -475,7 +541,14 @@ def test_correction_parts_removed_without_losing_unrelated_parts(phase, purpose)
     )
     result, reached = strategy.compact(state, BIG)
     assert reached == phase
-    assert result.messages[2].parts == [reasoning, call]
+    assert [type(p) for p in result.messages[2].parts] == [
+        ToolResultPart,
+        ReasoningPart,
+        ToolCallPart,
+    ]
+    stub = result.messages[2].parts[0]
+    assert stub.call_id == "bad"
+    assert [b.text for b in stub.content] == [TieredCompact.DROPPED_ERROR_STUB]
     assert result.messages[2].forge_purpose == purpose
     assert result.messages[2].extra_fields == correction.extra_fields
     assert result.messages[2].content_shape == "blocks"
@@ -484,7 +557,10 @@ def test_correction_parts_removed_without_losing_unrelated_parts(phase, purpose)
         assert result.messages[3].parts[1].call_id == "execution-error"
         assert result.messages[3].parts[1].content[0].text.endswith("70 chars removed]")
     else:
-        assert result.messages[3].parts == [ordinary.parts[0]]
+        assert result.messages[3].parts[1].call_id == "execution-error"
+        assert [b.text for b in result.messages[3].parts[1].content] == [
+            TieredCompact.DROPPED_ERROR_STUB
+        ]
 
 
 @pytest.mark.parametrize("phase", [2, 3])
@@ -531,7 +607,13 @@ def test_variable_parallel_groups_and_retry_boundary(strategy):
     if isinstance(strategy, SlidingWindowCompact):
         assert result.messages == messages[:2] + recent
     else:
-        assert [p for m in result.messages[2:-3] for p in m.parts] == [old[0].parts[1]]
+        parts = [p for m in result.messages[2:-3] for p in m.parts]
+        assert [p for p in parts if isinstance(p, ToolCallPart)] == [old[0].parts[1]]
+        stubs = [p for p in parts if isinstance(p, ToolResultPart)]
+        assert [p.call_id for p in stubs] == ["call-0"] * 3
+        assert all(
+            [b.text for b in p.content] == [TieredCompact.DROPPED_RESULT_STUB] for p in stubs
+        )
 
 
 def test_boundary_preserves_consecutive_transition_and_cutoff_comparison():
@@ -597,4 +679,13 @@ async def test_runner_retry_history_uses_incoming_and_completed_boundaries(strat
     if isinstance(strategy, SlidingWindowCompact):
         assert result.messages == state.messages[:2] + state.messages[7:]
     else:
-        assert [p for m in result.messages[2:-2] for p in m.parts] == state.messages[2].parts
+        parts = [p for m in result.messages[2:-2] for p in m.parts]
+        original_calls = [
+            p for m in state.messages[2:-2] for p in m.parts if isinstance(p, ToolCallPart)
+        ]
+        assert [p for p in parts if isinstance(p, ToolCallPart)] == original_calls
+        stubs = [p for p in parts if isinstance(p, ToolResultPart)]
+        assert {p.call_id for p in stubs} == {p.call_id for p in original_calls}
+        assert all(
+            [b.text for b in p.content] == [TieredCompact.DROPPED_RESULT_STUB] for p in stubs
+        )

@@ -122,21 +122,21 @@ flowchart TD
     TRIGGER["Token estimate >= budget × 0.75<br/>(default first-phase trigger)"]
 
     subgraph P1["Phase 1: Light"]
-        P1A["Remove eligible Forge corrections<br/>by purpose"]
-        P1B["Truncate each old ToolResultPart<br/>to 200 text chars plus notice"]
+        P1A["Drop old text nudges<br/>and stub tool corrections"]
+        P1B["Truncate other old results<br/>to 200 text chars plus notice"]
         P1A --> P1B
     end
 
     subgraph P2["Phase 2: Moderate"]
-        P2A["Remove eligible Forge corrections"]
-        P2B["Drop old ToolResultPart values"]
+        P2A["Drop old text nudges"]
+        P2B["Keep old results as success or error stubs"]
         P2C["Assistant text, reasoning<br/>and tool-call parts PRESERVED"]
         P2A --> P2B --> P2C
     end
 
     subgraph P3["Phase 3: Emergency"]
-        P3A["Remove eligible Forge corrections"]
-        P3B["Drop old ToolResultPart values"]
+        P3A["Drop old text nudges"]
+        P3B["Keep old results as success or error stubs"]
         P3C["Drop old assistant ReasoningPart values"]
         P3D["Drop old assistant TextPart values"]
         P3E["Retain tool-call parts<br/>from eligible assistant replies"]

@@ -570,11 +570,11 @@ state to apply. `NoCompact` returns the input unchanged. The other strategies
 return a compacted copy, preserving the first two messages and recent
 `step_index` iteration groups.
 
-Tiered compaction removes eligible correction text/results, truncates each old
-result to 200 original text characters across its ordered blocks, then drops
-old results and finally old assistant text/reasoning as pressure increases.
-Calls and unrelated parts survive category removal. Truncation preserves result
-correlation, outcome and retained block fields, and reports removed characters.
+Tiered compaction keeps each tool call paired with its result. When the result
+content is omitted, the model sees `[tool result omitted]` for a success or
+`[tool error omitted]` for a rejected call or execution error. The original
+call ID and outcome are preserved.
+
 Backend usage takes priority; after an actual rewrite the fallback counts only
 legacy content characters divided by four: newline-joined visible text per
 message, reasoning text, and newline-joined text per result. Arguments, schemas
@@ -582,8 +582,8 @@ and extras do not contribute, and reasoning replay does not filter accounting.
 
 Native `WorkflowRunner`/`ContextManager` integrations can automatically manage the context window. This section does not describe Proxy, which is always no-compaction. When a native conversation approaches the budget limit, tiered compaction fires:
 
-- **Phase 1** — Drop old corrections and truncate old results to 200 text characters plus a notice.
-- **Phase 2** — Drop old results while preserving assistant text, reasoning and calls.
+- **Phase 1** — Drop old text nudges and replace tool corrections with error markers. Truncate other old results to 200 text characters across their ordered blocks, preserving retained block fields and reporting the number of characters removed.
+- **Phase 2** — Replace the remaining old results with markers while preserving assistant text, reasoning and calls.
 - **Phase 3** — Also drop old assistant text and reasoning, retaining calls and protected history.
 
 You can configure this via the `ContextManager`:

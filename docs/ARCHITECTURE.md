@@ -49,7 +49,7 @@ Concrete consequence: `recommended_sampling=True` is opt-in, never default. With
 
 Forge separates *what the model remembers* (message history, subject to compaction) from *what the runner enforces* (step completion, iteration count, terminal conditions). The model's context is a resource to be managed. Control-flow state is authoritative and lives outside the message history.
 
-Concrete consequence: step completion is tracked in a `StepTracker` on the runner. Compaction may aggressively drop a tool result, but `StepEnforcer` checks `completed_steps` from the tracker, not from what the model "remembers."
+Concrete consequence: step completion is tracked in a `StepTracker` on the runner. Compaction may omit a tool result's contents, but `StepEnforcer` checks `completed_steps` from the tracker, not from what the model "remembers."
 
 **Tradeoff:** The model may redundantly re-call a tool whose result was compacted. This wastes an iteration but doesn't corrupt the workflow. Tools that are expensive to re-run should be idempotent — that's a downstream contract forge documents but doesn't enforce.
 
@@ -111,8 +111,9 @@ Three built-in strategies; downstream consumers can supply their own by implemen
 
 | Priority | Type | Phase 1 | Phase 2 | Phase 3 |
 |---|---|---|---|---|
-| Cut first | `step_nudge`, `prerequisite_nudge`, `retry_nudge` | Drop | Drop | Drop |
-| Cut second | Older `tool_result` | Truncate ~200 chars | Drop | Drop |
+| Cut first | Text nudges | Drop | Drop | Drop |
+| Cut first | Tool corrections | Error stub | Error stub | Error stub |
+| Cut second | Other older tool results | Truncate ~200 chars | Result or error stub | Result or error stub |
 | Cut third | `text_response` | Preserved | Preserved | Drop |
 | Cut fourth | `reasoning` | Preserved | Preserved | Drop |
 | Preserved | Older `tool_call` | Preserved | Preserved | Preserved (full) |
