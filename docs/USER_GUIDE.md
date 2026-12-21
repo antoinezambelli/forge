@@ -570,6 +570,11 @@ state to apply. `NoCompact` returns the input unchanged. The other strategies
 return a compacted copy, preserving the first two messages and recent
 `step_index` iteration groups.
 
+`SlidingWindowCompact` and `TieredCompact` raise `ValueError` at construction
+if `keep_recent` is less than 1. Forge compacts the conversation before
+inference. Keeping at least one iteration gives the model a chance to read
+the latest tool results and retry feedback before they can be removed.
+
 Tiered compaction keeps each tool call paired with its result. When the result
 content is omitted, the model sees `[tool result omitted]` for a success or
 `[tool error omitted]` for a rejected call or execution error. The original

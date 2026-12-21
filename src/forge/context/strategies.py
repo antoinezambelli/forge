@@ -11,6 +11,11 @@ from forge.core.messages import (
 from forge.context.accounting import estimate_content_tokens
 
 
+def _validate_keep_recent(keep_recent: int) -> None:
+    if keep_recent < 1:
+        raise ValueError("keep_recent must be at least 1")
+
+
 class CompactStrategy(ABC):
     """Interface for context compaction strategies.
 
@@ -76,9 +81,13 @@ class SlidingWindowCompact(CompactStrategy):
 
     Simple and predictable. Good baseline for testing. Uses step_index to
     identify iteration boundaries (handles variable-size parallel tool batches).
+
+    ``keep_recent`` must be at least 1. Compaction runs before inference, so
+    the model needs the latest iteration to see tool results and retry nudges.
     """
 
     def __init__(self, keep_recent: int, compact_threshold: float = 0.75) -> None:
+        _validate_keep_recent(keep_recent)
         self.keep_recent = keep_recent
         self.compact_threshold = compact_threshold
 
@@ -120,6 +129,8 @@ class TieredCompact(CompactStrategy):
     the trigger threshold. keep_recent controls how many recent loop iterations
     (each iteration = one assistant message + N tool result messages) are
     fully preserved before older content is eligible for compaction.
+    ``keep_recent`` must be at least 1 so compaction cannot truncate the
+    latest tool results or drop retry nudges before the next inference.
 
     Phase priority (cut first -> preserve longest):
     1. Drop text nudges, stub tool corrections, and truncate other results
@@ -152,6 +163,7 @@ class TieredCompact(CompactStrategy):
                 Example: ``(0.60, 0.75, 0.90)`` means Phase 1 fires at 60%,
                 Phase 2 at 75%, Phase 3 at 90%. Overrides compact_threshold.
         """
+        _validate_keep_recent(keep_recent)
         self.keep_recent = keep_recent
         if phase_thresholds is not None:
             self._phase_triggers = phase_thresholds

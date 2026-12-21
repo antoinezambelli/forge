@@ -616,6 +616,13 @@ def test_variable_parallel_groups_and_retry_boundary(strategy):
         )
 
 
+@pytest.mark.parametrize("strategy", [SlidingWindowCompact, TieredCompact])
+@pytest.mark.parametrize("keep_recent", [0, -1])
+def test_rejects_nonpositive_keep_recent_at_construction(strategy, keep_recent):
+    with pytest.raises(ValueError, match="keep_recent"):
+        strategy(keep_recent=keep_recent)
+
+
 def test_boundary_preserves_consecutive_transition_and_cutoff_comparison():
     messages = [_sys(), _user_input()] + [_tool_call(step=i) for i in [0, 2, 1, 2]]
     # Preserve the existing >= cutoff scan, not a regrouping of equal steps.
