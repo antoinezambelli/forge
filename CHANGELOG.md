@@ -2,6 +2,18 @@
 
 All notable changes to forge are documented here.
 
+## [0.11.4] — 2026-12-21
+
+### Fixed
+
+- `SlidingWindowCompact` and `TieredCompact` now raise `ValueError` at
+  construction if `keep_recent` is less than 1. Previously, setting it to
+  zero unintentionally protected every iteration. Use at least 1 to keep
+  the latest tool results and retry feedback available to the model, or
+  `NoCompact` to disable compaction. Positive values and defaults are
+  unchanged. Thanks to @Wrestle7 for the fix
+  ([#183](https://github.com/antoinezambelli/forge/pull/183)).
+
 ## [0.11.3] — 2026-12-19
 
 ### Fixed
