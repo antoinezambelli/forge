@@ -1,5 +1,7 @@
 """Prompt rendering and text tool-call parser contracts."""
 
+import json
+
 from forge.core.workflow import ToolDefinition
 from forge.core.messages import ToolCallPart
 from forge.core.codecs import argument_value
@@ -123,6 +125,22 @@ def test_extract_tool_call_positive_matrix() -> None:
 
     for label, text, available, expected in cases:
         assert _signatures(extract_tool_call(text, available)) == expected, label
+
+
+def test_extract_tool_call_keeps_string_contents() -> None:
+    """Fences and braces inside string arguments do not affect extraction."""
+    contents = [
+        "# Demo\n\n```bash\nnpm install\n```\n",
+        "```json\n{\"a\": 1}\n```",
+        "if (ready) {",
+        "} else",
+        'say \\"{\\"',
+    ]
+    for content in contents:
+        call = json.dumps({"tool": "write_file", "args": {"content": content}})
+        for text in (call, f"```json\n{call}\n```", f"Writing {{it}} now: {call} Done."):
+            calls = extract_tool_call(text, ["write_file"])
+            assert [argument_value(c) for c in calls] == [{"content": content}], text
 
 
 def test_extract_tool_call_negative_matrix() -> None:
