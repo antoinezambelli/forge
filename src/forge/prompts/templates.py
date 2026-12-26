@@ -71,47 +71,40 @@ def extract_tool_call(text: str, available_tools: list[str]) -> list[ToolCallPar
         text: The raw model output text.
         available_tools: List of valid tool names to match against.
     """
-    # Strip code fences if present
-    cleaned = re.sub(r"```(?:json)?\s*\n?", "", text)
-    cleaned = re.sub(r"```", "", cleaned)
-
+    decoder = json.JSONDecoder()
     found: list[ToolCallPart] = []
-    # Try to find JSON objects by scanning for opening braces
-    i = 0
-    while i < len(cleaned):
-        if cleaned[i] == "{":
-            # Find matching closing brace
-            depth = 0
-            for j in range(i, len(cleaned)):
-                if cleaned[j] == "{":
-                    depth += 1
-                elif cleaned[j] == "}":
-                    depth -= 1
-                    if depth == 0:
-                        candidate = cleaned[i : j + 1]
-                        result = _try_parse_tool_call(candidate, available_tools)
-                        if result is not None:
-                            found.append(result)
-                        i = j + 1
-                        break
-            else:
-                i += 1
+    # Decode the JSON object at each opening brace. Fences and prose around it
+    # are skipped, and the text inside its strings is kept as written.
+    i = text.find("{")
+    while i != -1:
+        try:
+            data, end = decoder.raw_decode(text, i)
+        except json.JSONDecodeError:
+            end = _skip_braces(text, i)
         else:
-            i += 1
+            result = _tool_call_from_object(data, available_tools)
+            if result is not None:
+                found.append(result)
+        i = text.find("{", end)
     return found
 
 
-def _try_parse_tool_call(
-    json_str: str, available_tools: list[str]
+def _skip_braces(text: str, start: int) -> int:
+    """Return the index after the balanced braces at ``start``, or ``start + 1``."""
+    depth = 0
+    for i in range(start, len(text)):
+        if text[i] == "{":
+            depth += 1
+        elif text[i] == "}":
+            depth -= 1
+            if depth == 0:
+                return i + 1
+    return start + 1
+
+
+def _tool_call_from_object(
+    data: dict, available_tools: list[str]
 ) -> ToolCallPart | None:
-    try:
-        data = json.loads(json_str)
-    except json.JSONDecodeError:
-        return None
-
-    if not isinstance(data, dict):
-        return None
-
     # Forge style: {"tool": "...", "args": {...}}
     # OpenAI style: {"name": "...", "arguments": {...}}
     # Granite 4.0 emits OpenAI-style inside <tool_call> tags.
