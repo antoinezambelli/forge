@@ -19,7 +19,7 @@ from forge.core.messages import (
     ToolResultPart,
     ValidArguments,
 )
-from forge.core.runner import WorkflowRunner
+from forge.core.runner import WorkflowRunner, _next_tool_call_counter
 from forge.core.workflow import ToolDefinition, Workflow
 from forge.errors import (
     MaxIterationsError,
@@ -1279,6 +1279,15 @@ class TestOnMessageCallback:
 
 class TestInitialMessages:
     """Test the initial_messages parameter on run()."""
+
+    def test_call_counter_continues_after_compacted_history(self):
+        history = [
+            assistant(
+                ToolCallPart("operating_system", ValidArguments({}), "call_000000001"),
+                ToolCallPart("cpu_architecture", ValidArguments({}), "call_000000002"),
+            )
+        ]
+        assert _next_tool_call_counter(history) == 3
 
     @pytest.mark.asyncio
     async def test_initial_messages_are_sent_without_being_reemitted(self):
