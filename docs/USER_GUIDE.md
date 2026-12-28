@@ -453,9 +453,14 @@ value = await runner.run(workflow, "follow-up question", initial_messages=seed)
 ```
 
 The system prompt is not rebuilt when seeds are supplied. Step enforcement
-and the generated-call counter reset per run, as before. The consumer still
-owns server lifecycle and history between runs. Callbacks are event delivery,
-so they can include messages later removed by configured compaction.
+resets each run. New tool-call IDs continue after the highest Forge-formatted
+ID in `initial_messages`. For example, if compaction leaves only
+`call_000000001`, the next call gets `call_000000002`. With no matching IDs,
+numbering starts at `call_000000000`. Existing IDs are not rewritten.
+
+The consumer still owns server lifecycle and history between runs. Callbacks
+are event delivery, so they can include messages later removed by configured
+compaction.
 
 ### Migrating Python callers
 
