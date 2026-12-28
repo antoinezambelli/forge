@@ -2,6 +2,17 @@
 
 All notable changes to forge are documented here.
 
+## [0.11.5] — 2026-12-28
+
+### Fixed
+
+- `WorkflowRunner.run()` now continues numbering tool calls after the
+  highest Forge-formatted call ID in `initial_messages`. This prevents
+  new calls from reusing IDs still in the conversation, even when
+  compaction has removed earlier turns. Existing IDs are left unchanged.
+  Thanks to @Wrestle7 for the fix
+  ([#187](https://github.com/antoinezambelli/forge/pull/187)).
+
 ## [0.11.4] — 2026-12-21
 
 ### Fixed
