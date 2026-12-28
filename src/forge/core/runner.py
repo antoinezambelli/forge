@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import inspect
 import json
+import re
 from collections.abc import Awaitable, Callable
 from typing import Any, Literal
 
@@ -25,6 +26,16 @@ from forge.core.reasoning import DEFAULT_REASONING_REPLAY, ReasoningReplay, vali
 from forge.core.workflow import Workflow
 from forge.errors import MaxIterationsError, PrerequisiteError, StepEnforcementError, ToolExecutionError, ToolResolutionError, WorkflowCancelledError
 from forge.guardrails import ErrorTracker, ResponseValidator, StepEnforcer
+
+
+def _next_tool_call_counter(messages: list[RichMessage]) -> int:
+    # Compaction can leave gaps, so counting the remaining calls can reuse an ID.
+    counter = 0
+    for message in messages:
+        for call in message.tool_calls:
+            if match := re.fullmatch(r"call_([0-9]{9})", call.call_id):
+                counter = max(counter, int(match[1]) + 1)
+    return counter
 
 
 class WorkflowRunner:
@@ -187,7 +198,7 @@ class WorkflowRunner:
 
         # Step 3 — Main loop (one LLM call per iteration, retries consume iterations)
         tool_definitions = workflow.get_tool_definitions()
-        tool_call_counter = 0
+        tool_call_counter = _next_tool_call_counter(state.messages)
         iteration = 0
 
         while iteration < self.max_iterations:

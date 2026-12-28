@@ -1281,30 +1281,35 @@ class TestInitialMessages:
     """Test the initial_messages parameter on run()."""
 
     @pytest.mark.asyncio
-    async def test_initial_messages_are_sent_without_being_reemitted(self):
-        collected: list[RichMessage] = []
+    @pytest.mark.parametrize(("prior_id", "next_id"), [
+        ("c0", "call_000000000"),
+        ("call_000000001", "call_000000002"),  # Earlier call compacted away.
+    ])
+    async def test_replay_emits_only_new_messages_with_correlated_ids(self, prior_id, next_id):
         client = MockClient([assistant(call("submit", {}))])
-        ctx = ContextManager(strategy=NoCompact(), budget_tokens=100_000)
-        runner = WorkflowRunner(client=client, context_manager=ctx, on_message=collected.append)
+        runner, collected = _collecting_runner(client)
 
         seed = [
             RichMessage(MessageRole.SYSTEM, [TextPart("You are a tester.")]),
             RichMessage(MessageRole.USER, [TextPart("first question")]),
-            assistant(ToolCallPart("fetch", ValidArguments({}), "c0")),
-            RichMessage(MessageRole.TOOL, [ToolResultPart("c0", [TextPart("fetch_result")])]),
+            assistant(ToolCallPart("fetch", ValidArguments({}), prior_id)),
+            RichMessage(MessageRole.TOOL, [ToolResultPart(prior_id, [TextPart("fetch_result")])]),
             RichMessage(MessageRole.USER, [TextPart("follow-up")]),
         ]
 
         wf = _make_workflow(required_steps=[])
         await runner.run(wf, "follow-up", initial_messages=seed)
 
-        # The API call should include all seed messages + new ones
         api_msgs = client.send_calls[0].payload["messages"]
         assert api_msgs[0]["role"] == "system"
         assert api_msgs[0]["content"] == "You are a tester."
         assert api_msgs[1]["role"] == "user"
         assert api_msgs[1]["content"] == "first question"
+        assert api_msgs[2]["tool_calls"][0]["id"] == prior_id
+        assert api_msgs[3]["tool_call_id"] == prior_id
         assert [m.role for m in collected] == [MessageRole.ASSISTANT, MessageRole.TOOL]
+        assert collected[0].tool_calls[0].call_id == next_id
+        assert collected[1].parts[0].call_id == next_id
         assert all(m is not seed_message for m in collected for seed_message in seed)
         assert len(seed) == 5
 
