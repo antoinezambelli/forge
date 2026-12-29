@@ -287,7 +287,9 @@ class WorkflowRunner:
             # Execute each tool and emit results
             batch_had_error = False
             last_error: tuple[str, Exception] | None = None
-            terminal_result = None
+            # Track success separately: None is a valid terminal return value.
+            terminal_succeeded = False
+            terminal_result: Any = None
             for tc in tool_calls:
                 assert isinstance(tc.arguments, ValidArguments)
                 fn = workflow.handlers[tc.name]
@@ -299,14 +301,14 @@ class WorkflowRunner:
                 except ToolResolutionError as exc:
                     _emit_result(tc, f"[ToolResolutionError] {exc}", "error")
                     if tc.name in workflow.terminal_tools:
-                        terminal_result = exc
+                        terminal_succeeded = False
                     continue
                 except Exception as exc:
                     batch_had_error = True
                     last_error = (tc.name, exc)
                     _emit_result(tc, f"[ToolError] {type(exc).__name__}: {exc}", "error")
                     if tc.name in workflow.terminal_tools:
-                        terminal_result = exc
+                        terminal_succeeded = False
                     continue
 
                 # Success
@@ -315,6 +317,7 @@ class WorkflowRunner:
                 _emit_result(tc, result_str, "success")
 
                 if tc.name in workflow.terminal_tools:
+                    terminal_succeeded = True
                     terminal_result = result_val
 
             # 3d — Post-batch bookkeeping
@@ -332,7 +335,7 @@ class WorkflowRunner:
                 step_enforcer.reset_prereq_violations()
 
             # 3e — If terminal tool was in the batch and succeeded, return
-            if terminal_result is not None and not isinstance(terminal_result, Exception):
+            if terminal_succeeded:
                 return terminal_result
 
         # Step 4 — Max iterations exceeded
