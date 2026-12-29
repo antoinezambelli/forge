@@ -1626,6 +1626,60 @@ class TestPrerequisiteEnforcement:
         assert len(prereq_nudges) == 1  # only the b.py mismatch
 
 
+# ── Terminal tools that return None ──────────────────────────────
+
+
+class TestTerminalToolReturningNone:
+    """A successful terminal tool ends the run whatever value it returns."""
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("is_async", [False, True])
+    async def test_none_result_ends_run_after_one_call(self, is_async):
+        sent = []
+
+        def send(**kwargs):
+            sent.append(kwargs)
+
+        async def send_async(**kwargs):
+            sent.append(kwargs)
+
+        client = MockClient([assistant(call("submit", {})) for _ in range(3)])
+        runner, collected = _collecting_runner(client, max_iterations=3)
+        workflow = _make_workflow(
+            tools={"submit": _make_tool("submit")},
+            handlers={"submit": send_async if is_async else send},
+            required_steps=[],
+        )
+
+        result = await runner.run(workflow, "go", prompt_vars={"role": "agent"})
+
+        assert result is None
+        assert len(sent) == 1
+        tool_results = [m for m in collected if m.role == MessageRole.TOOL]
+        assert len(tool_results) == 1
+        assert tool_results[0].parts[0].outcome == "success"
+
+    @pytest.mark.asyncio
+    async def test_failed_terminal_is_retried_then_none_ends_run(self):
+        attempts = []
+
+        def send(**kwargs):
+            attempts.append(kwargs)
+            if len(attempts) == 1:
+                raise ValueError("temporary failure")
+
+        client = MockClient([assistant(call("submit", {})) for _ in range(3)])
+        runner = _make_runner(client, max_iterations=3)
+        workflow = _make_workflow(
+            tools={"submit": _make_tool("submit")},
+            handlers={"submit": send},
+            required_steps=[],
+        )
+
+        assert await runner.run(workflow, "go", prompt_vars={"role": "agent"}) is None
+        assert len(attempts) == 2
+
+
 # ── Multiple terminal tools ──────────────────────────────────────
 
 
