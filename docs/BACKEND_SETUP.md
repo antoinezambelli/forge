@@ -389,6 +389,40 @@ does not fabricate 200K or 8192-token Anthropic defaults.
 
 ---
 
+## Rapid-MLX (Apple Silicon)
+
+Upstream: [Rapid-MLX](https://github.com/raullenchai/Rapid-MLX). Rapid-MLX serves MLX models on Apple Silicon behind an OpenAI-compatible API, with tool calls and reasoning parsed server-side. Forge has no dedicated client; use `OpenAICompatClient`.
+
+```bash
+brew install rapid-mlx        # or: pip install rapid-mlx (Python 3.12+)
+rapid-mlx serve qwen3.5-4b-4bit --port 8000
+```
+
+Smoke-test the server is up (the returned `id` is the `model` value below):
+
+```bash
+curl http://localhost:8000/v1/models
+```
+
+Forge client:
+
+```python
+from forge.clients import OpenAICompatClient
+
+client = OpenAICompatClient(
+    model="mlx-community/Qwen3.5-4B-MLX-4bit",
+    base_url="http://localhost:8000/v1",
+)
+```
+
+`OpenAICompatClient.get_context_length()` returns `None`, so pass `budget_tokens` explicitly to `ContextManager`. For Proxy, use external mode with the generic profile:
+
+```bash
+python -m forge.proxy --backend-url http://localhost:8000/v1 --port 8081
+```
+
+---
+
 ## Hosted OpenAI-compatible providers
 
 Any backend exposing `/v1/chat/completions` with bearer auth — Cloudflare Workers AI, Fireworks, OpenRouter, Together, OpenAI itself, and similar. The client is provider-agnostic: caller supplies the `base_url` and `api_key`; forge has no per-provider knowledge.
