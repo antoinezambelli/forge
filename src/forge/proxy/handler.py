@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import logging
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
@@ -504,7 +505,14 @@ async def handle_chat_completions(
         # Replace the first respond() in place; only its message is visible text.
         logger.info("Stripping respond() call, returning as text")
         first = tool_calls[0]
-        answer = TextPart(first.arguments.value.get("message", ""))
+        raw_message = first.arguments.value.get("message", "")
+        if raw_message is None:
+            message_text = ""
+        elif isinstance(raw_message, str):
+            message_text = raw_message
+        else:
+            message_text = json.dumps(raw_message)
+        answer = TextPart(message_text)
         parts = [
             answer if p is first else p for p in reply.parts
             if p is first or isinstance(p, ReasoningPart)

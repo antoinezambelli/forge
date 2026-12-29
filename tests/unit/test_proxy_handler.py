@@ -1473,3 +1473,45 @@ async def test_empty_wire_arguments_preserve_no_argument_proxy_behavior(
         assert choice["finish_reason"] == "stop"
         assert "tool_calls" not in choice["message"]
         assert choice["message"]["content"] == "[('noop', '')]"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("protocol", ["openai", "anthropic"])
+@pytest.mark.parametrize("stream", [False, True])
+@pytest.mark.parametrize(
+    ("raw_message", "expected_text"),
+    [(None, ""), (42, "42"), ({"ok": True}, '{"ok": true}')],
+)
+async def test_respond_normalizes_null_and_non_string_message(
+    protocol, stream, raw_message, expected_text
+):
+    client = _mock_client(
+        assistant(
+            ReasoningPart("plan", {"signature": "sig"}),
+            call("respond", {"message": raw_message}),
+        )
+    )
+    tools = (
+        [_tool_def("search")]
+        if protocol == "openai"
+        else [{"name": "search", "description": "Search", "input_schema": {}}]
+    )
+    result = await handle_chat_completions(
+        _body(tools=tools, stream=stream),
+        client,
+        _context_manager(),
+        client_adapter=ClientAdapter.LLAMAFILE,
+        protocol=protocol,
+        inject_respond_tool=True,
+        reasoning_replay="keep-last",
+    )
+    if protocol == "openai":
+        if stream:
+            text = "".join(e["choices"][0]["delta"].get("content") or "" for e in result)
+        else:
+            text = result["choices"][0]["message"]["content"]
+    elif stream:
+        text = "".join(e.get("delta", {}).get("text", "") for e in result)
+    else:
+        text = "".join(p["text"] for p in result["content"] if p["type"] == "text")
+    assert text == expected_text
