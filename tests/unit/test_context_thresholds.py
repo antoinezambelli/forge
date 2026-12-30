@@ -133,6 +133,28 @@ class TestCheckThresholds:
         # Should fire once with the highest crossed threshold
         assert len(calls) == 1
 
+    def test_jump_consumes_lower_thresholds_until_usage_drops(self) -> None:
+        ctx = ContextManager(
+            strategy=NoCompact(),
+            budget_tokens=100,
+            context_thresholds=[0.3, 0.5, 0.7],
+            on_context_threshold=default_context_warning,
+        )
+        state = ConversationState()
+        ctx.update_token_count(60)
+        assert ctx.check_thresholds(state) is not None
+        assert ctx.check_thresholds(state) is None
+        ctx.update_token_count(80)
+        assert ctx.check_thresholds(state) is not None
+        assert ctx.check_thresholds(state) is None
+
+        # A drop below 0.5 and 0.7 re-arms only those crossings.
+        ctx.update_token_count(40)
+        assert ctx.check_thresholds(state) is None
+        ctx.update_token_count(60)
+        assert ctx.check_thresholds(state) is not None
+        assert ctx.check_thresholds(state) is None
+
     def test_custom_callback_returning_none(self) -> None:
         ctx = ContextManager(
             strategy=NoCompact(),
@@ -204,3 +226,30 @@ class TestInferenceInjection:
         assert sum(m.forge_purpose == "context_warning" for m in result.new_messages) == int(
             enabled
         )
+
+
+    @pytest.mark.asyncio
+    async def test_jump_does_not_inject_warning_on_next_inference(self):
+        from forge.core.inference import run_inference
+        from forge.guardrails import ErrorTracker, ResponseValidator
+        from tests.conftest import MockClient
+        from tests.canonical import assistant, call
+
+        ctx = ContextManager(
+            NoCompact(),
+            100,
+            context_thresholds=[0.3, 0.5, 0.8],
+            on_context_threshold=default_context_warning,
+        )
+        state = ConversationState([_msg("system"), _msg("x" * 340)])
+        client = MockClient([assistant(call("done")), assistant(call("done"))])
+        validator = ResponseValidator(["done"], rescue_enabled=False)
+        tracker = ErrorTracker(max_retries=1)
+        for _ in range(2):
+            await run_inference(state, client, ctx, validator, tracker, [])
+
+        counts = [
+            sum("Context usage" in m.get("content", "") for m in r.payload["messages"])
+            for r in client.send_calls
+        ]
+        assert counts == [1, 0]
