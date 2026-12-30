@@ -180,16 +180,13 @@ class ContextManager:
         # Reset thresholds that usage has dropped below (after compaction)
         self._fired_thresholds = {t for t in self._fired_thresholds if pct >= t}
 
-        # Find the highest unfired threshold that has been crossed
-        highest_crossed: float | None = None
-        for threshold in self._context_thresholds:
-            if pct >= threshold and threshold not in self._fired_thresholds:
-                highest_crossed = threshold
-
-        if highest_crossed is None:
+        # A single observation can cross several thresholds. The callback
+        # receives the current usage, so one warning covers all such crossings.
+        crossed = {t for t in self._context_thresholds if pct >= t}
+        if not crossed - self._fired_thresholds:
             return None
 
-        self._fired_thresholds.add(highest_crossed)
+        self._fired_thresholds.update(crossed)
         return self._on_context_threshold(tokens, self.budget_tokens, pct)
 
     def maybe_compact(
