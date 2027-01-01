@@ -244,7 +244,12 @@ class OpenAICompatClient:
         choices = data.get("choices") or []
         if not choices:
             raise BackendError(500, f"response has no choices: {data}")
-        return openai_reply(choices[0].get("message", {}), capture_reasoning=True)
+        choice = choices[0]
+        return openai_reply(
+            choice.get("message", {}),
+            capture_reasoning=True,
+            finish_reason=choice.get("finish_reason"),
+        )
 
     async def send_stream(
         self, request: InferenceRequest

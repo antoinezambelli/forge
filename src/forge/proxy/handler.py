@@ -447,8 +447,10 @@ async def handle_chat_completions(
         request_facts.completed = True
         # A plain chat may include reasoning, but never expose unsolicited calls.
         parts = [p for p in response.parts if isinstance(p, (TextPart, ReasoningPart))]
+        visible = RichMessage(response.role, parts)
+        visible.finish_reason = response.finish_reason
         return _emit_reply(
-            RichMessage(response.role, parts), model_name, protocol, is_stream, usage, reasoning_replay
+            visible, model_name, protocol, is_stream, usage, reasoning_replay
         )
 
     # Set up guardrails
@@ -483,6 +485,7 @@ async def handle_chat_completions(
             protocol,
             is_stream,
             usage=usage,
+            finish_reason=getattr(exc, "finish_reason", None),
         )
 
     # run_inference returns None when max_attempts exhausted
@@ -512,8 +515,10 @@ async def handle_chat_completions(
     else:
         return _emit_text("", model_name, protocol, is_stream, usage=usage)
 
+    visible = RichMessage(reply.role, parts)
+    visible.finish_reason = reply.finish_reason
     return _emit_reply(
-        RichMessage(reply.role, parts), model_name, protocol, is_stream, usage, reasoning_replay
+        visible, model_name, protocol, is_stream, usage, reasoning_replay
     )
 
 
@@ -523,15 +528,24 @@ def _emit_text(
     protocol: str,
     is_stream: bool,
     usage: Any | None = None,
+    finish_reason: str | None = None,
 ) -> dict[str, Any] | list[dict[str, Any]]:
     """Protocol-aware text response emitter."""
     if protocol == "anthropic":
         if is_stream:
-            return text_to_anthropic_sse(text, model=model, usage=usage)
-        return text_response_to_anthropic(text, model=model, usage=usage)
+            return text_to_anthropic_sse(
+                text, model=model, usage=usage, finish_reason=finish_reason
+            )
+        return text_response_to_anthropic(
+            text, model=model, usage=usage, finish_reason=finish_reason
+        )
     if is_stream:
-        return text_to_sse_events(text, model=model, usage=usage)
-    return text_response_to_openai(text, model=model, usage=usage)
+        return text_to_sse_events(
+            text, model=model, usage=usage, finish_reason=finish_reason
+        )
+    return text_response_to_openai(
+        text, model=model, usage=usage, finish_reason=finish_reason
+    )
 
 
 def _emit_reply(

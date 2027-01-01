@@ -316,8 +316,11 @@ class VLLMClient:
         choices = data.get("choices") or []
         if not choices:
             raise BackendError(500, f"response has no choices: {data}")
+        choice = choices[0]
         return openai_reply(
-            choices[0].get("message", {}), capture_reasoning=self._think
+            choice.get("message", {}),
+            capture_reasoning=self._think,
+            finish_reason=choice.get("finish_reason"),
         )
 
     async def send_stream(

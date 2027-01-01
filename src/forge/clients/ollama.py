@@ -237,6 +237,7 @@ class OllamaClient:
             data.get("message", {}),
             capture_reasoning=self._think is not False,
             ollama=True,
+            finish_reason=data.get("done_reason"),
         )
 
     async def send_stream(
@@ -284,6 +285,7 @@ class OllamaClient:
                         message,
                         capture_reasoning=self._think is not False,
                         ollama=True,
+                        finish_reason=data.get("done_reason"),
                     )
                     yield StreamChunk(ChunkType.FINAL, response=reply)
                 elif msg.get("content"):

@@ -138,11 +138,13 @@ async def run_inference(
             )
             if _on_exhausted is not None:
                 _on_exhausted(new_messages)
-            raise _ToolCallExhausted(
+            exhausted_error = _ToolCallExhausted(
                 f"Exhausted after {budget} consecutive failed attempts ({nudge.kind})",
                 raw,
                 usage,
             )
+            exhausted_error.finish_reason = response.finish_reason
+            raise exhausted_error
         if attempt + 1 == limit:
             if _on_exhausted is not None:
                 _on_exhausted(new_messages)

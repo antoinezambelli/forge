@@ -78,6 +78,9 @@ class RichMessage:
     content_shape: Literal["string", "blocks", "null"] = "string"
     # Preserve an explicit whole-message empty field; never denotes an invocation.
     empty_tool_calls: bool = False
+    # Backend stop reason for this assistant reply, when the backend reported one.
+    # Not part of the conversation wire format.
+    finish_reason: str | None = None
 
     @property
     def tool_calls(self) -> list[ToolCallPart]:

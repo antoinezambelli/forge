@@ -22,10 +22,17 @@ def openai_to_messages(messages: list[dict[str, Any]]) -> ConversationState:
     return openai_state(messages)
 
 
+def _openai_text_finish_reason(finish_reason: str | None) -> str:
+    if finish_reason in {"length", "max_tokens"}:
+        return "length"
+    return "stop"
+
+
 def text_response_to_openai(
     text: str,
     model: str = "forge",
     usage: Any | None = None,
+    finish_reason: str | None = None,
 ) -> dict[str, Any]:
     """Convert a text response to an OpenAI chat completions response object."""
     response = {
@@ -39,7 +46,7 @@ def text_response_to_openai(
                     "role": "assistant",
                     "content": text,
                 },
-                "finish_reason": "stop",
+                "finish_reason": _openai_text_finish_reason(finish_reason),
             }
         ],
         "usage": {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0},
@@ -63,6 +70,7 @@ def text_to_sse_events(
     model: str = "forge",
     chunk_size: int = 0,
     usage: Any | None = None,
+    finish_reason: str | None = None,
 ) -> list[dict[str, Any]]:
     """Convert a text response to SSE chunk objects.
 
@@ -105,7 +113,7 @@ def text_to_sse_events(
             {
                 "index": 0,
                 "delta": {},
-                "finish_reason": "stop",
+                "finish_reason": _openai_text_finish_reason(finish_reason),
             }
         ],
     }
@@ -129,7 +137,7 @@ def reply_to_openai(
 ) -> dict:
     mode = validate_reasoning_replay(reasoning_replay)
     text = "\n".join(p.text for p in reply.parts if isinstance(p, TextPart))
-    response = text_response_to_openai(text, model, usage)
+    response = text_response_to_openai(text, model, usage, reply.finish_reason)
     message = response["choices"][0]["message"]
     if mode != "none":
         reasoning = "\n".join(
