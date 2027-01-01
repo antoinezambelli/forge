@@ -68,10 +68,17 @@ def _anthropic_usage(usage: Any | None) -> dict[str, int]:
     }
 
 
+def _anthropic_text_stop_reason(finish_reason: str | None) -> str:
+    if finish_reason in {"length", "max_tokens"}:
+        return "max_tokens"
+    return "end_turn"
+
+
 def text_response_to_anthropic(
     text: str,
     model: str = "forge",
     usage: Any | None = None,
+    finish_reason: str | None = None,
 ) -> dict[str, Any]:
     """Convert a text response to an Anthropic Messages API response object."""
     return {
@@ -80,7 +87,7 @@ def text_response_to_anthropic(
         "role": "assistant",
         "model": model,
         "content": [{"type": "text", "text": text}],
-        "stop_reason": "end_turn",
+        "stop_reason": _anthropic_text_stop_reason(finish_reason),
         "stop_sequence": None,
         "usage": _anthropic_usage(usage),
     }
@@ -93,6 +100,7 @@ def text_to_anthropic_sse(
     text: str,
     model: str = "forge",
     usage: Any | None = None,
+    finish_reason: str | None = None,
 ) -> list[dict[str, Any]]:
     """Build the Anthropic SSE event sequence for a text response."""
     au = _anthropic_usage(usage)
@@ -124,7 +132,10 @@ def text_to_anthropic_sse(
         {"type": "content_block_stop", "index": 0},
         {
             "type": "message_delta",
-            "delta": {"stop_reason": "end_turn", "stop_sequence": None},
+            "delta": {
+                "stop_reason": _anthropic_text_stop_reason(finish_reason),
+                "stop_sequence": None,
+            },
             "usage": {"output_tokens": au["output_tokens"]},
         },
         {"type": "message_stop"},
@@ -138,7 +149,7 @@ def reply_to_anthropic(
     reasoning_replay: ReasoningReplay = DEFAULT_REASONING_REPLAY,
 ) -> dict:
     mode = validate_reasoning_replay(reasoning_replay)
-    response = text_response_to_anthropic("", model, usage)
+    response = text_response_to_anthropic("", model, usage, reply.finish_reason)
     blocks = []
     for part in reply.parts:
         if isinstance(part, TextPart):

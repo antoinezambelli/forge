@@ -385,6 +385,7 @@ class AnthropicClient:
         blocks = {}
         arguments = {}
         usage = {}
+        stop_reason = None
         async with self._request(
             "POST",
             request.url,
@@ -401,6 +402,9 @@ class AnthropicClient:
                 if kind == "message_start":
                     usage.update(event["message"].get("usage", {}))
                 elif kind == "message_delta":
+                    reason = (event.get("delta") or {}).get("stop_reason")
+                    if isinstance(reason, str) and reason:
+                        stop_reason = reason
                     usage.update(
                         {
                             k: v
@@ -441,7 +445,10 @@ class AnthropicClient:
                             except json.JSONDecodeError:
                                 blocks[index]["input"] = text
                     reply = anthropic_reply(
-                        {"content": [blocks[i] for i in sorted(blocks)]}
+                        {
+                            "content": [blocks[i] for i in sorted(blocks)],
+                            "stop_reason": stop_reason,
+                        }
                     )
                     yield StreamChunk(ChunkType.FINAL, response=reply)
                     return

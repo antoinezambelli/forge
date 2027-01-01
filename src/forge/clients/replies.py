@@ -11,7 +11,8 @@ from forge.prompts.think_tags import extract_think_tags
 
 
 def openai_reply(
-    message: dict, *, capture_reasoning: bool = True, ollama: bool = False
+    message: dict, *, capture_reasoning: bool = True, ollama: bool = False,
+    finish_reason: str | None = None,
 ) -> RichMessage:
     value = dict(message)
     value["role"] = "assistant"
@@ -42,13 +43,19 @@ def openai_reply(
                 )
     if not capture_reasoning:
         reply.parts = [p for p in reply.parts if not isinstance(p, ReasoningPart)]
+    if finish_reason is not None:
+        reply.finish_reason = finish_reason
     return reply
 
 
 def anthropic_reply(message: dict) -> RichMessage:
-    return anthropic_message(
+    reply = anthropic_message(
         {"role": "assistant", "content": message["content"]}, imported=False
     )
+    stop_reason = message.get("stop_reason")
+    if isinstance(stop_reason, str):
+        reply.finish_reason = stop_reason
+    return reply
 
 
 def text_reply(content: str) -> RichMessage:
@@ -62,6 +69,7 @@ async def openai_stream(
     content = ""
     reasoning = {}
     calls = {}
+    finish_reason = None
     async for line in response.aiter_lines():
         if not line.startswith("data: "):
             continue
@@ -73,6 +81,9 @@ async def openai_stream(
         choices = chunk.get("choices") or []
         if not choices:
             continue
+        reason = choices[0].get("finish_reason")
+        if isinstance(reason, str) and reason:
+            finish_reason = reason
         delta = choices[0].get("delta", {})
         if delta.get("content"):
             content += delta["content"]
@@ -105,5 +116,7 @@ async def openai_stream(
     message = {"content": content, **reasoning}
     if calls:
         message["tool_calls"] = [calls[k] for k in sorted(calls)]
-    reply = openai_reply(message, capture_reasoning=capture_reasoning)
+    reply = openai_reply(
+        message, capture_reasoning=capture_reasoning, finish_reason=finish_reason
+    )
     yield StreamChunk(ChunkType.FINAL, response=reply)
